@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pico_player_hint">화면은 3D 화면 창에 나옵니다.\n이 창은 재생·탐색·설정을 하는 조작 창입니다.</string>
+    <string name="pico_screen_closed">3D 화면을 닫아 재생을 멈췄습니다.</string>
+</resources>

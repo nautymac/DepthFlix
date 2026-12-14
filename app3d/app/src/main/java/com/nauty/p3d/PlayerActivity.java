@@ -1707,7 +1707,17 @@ public class PlayerActivity extends Activity
         new Thread(new Runnable() {
             @Override public void run() {
                 final SourceFormat f = StereoDetect.detect(PlayerActivity.this, uri);
-                if (f == null) return;
+                if (f == null) {
+                    // 판별 실패(스트림 등). 임시 추측은 그대로 두되, 그 사실을 패널에 알린다.
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            if (isFinishing() || manualChoice || detected || panel == null) return;
+                            panel.onSourceUndetected(
+                                    glView.getSourceFormat() == SourceFormat.MONO_2D);
+                        }
+                    });
+                    return;
+                }
                 ui.post(new Runnable() {
                     @Override public void run() {
                         // 그 사이 사용자가 직접 골랐으면 그쪽이 우선.
@@ -2028,18 +2038,41 @@ public class PlayerActivity extends Activity
         backToList();
     }
 
+    /** onPause 에서 멈추지 않고 넘어갔다 — 멈출 일은 onStop 이 맡는다 (PanelBackend.playsWhilePaused). */
+    private boolean playingWhilePaused = false;
+
     @Override
     protected void onPause() {
         super.onPause();
         savePositionNow();
+        if (panel != null && panel.playsWhilePaused()) {
+            // 그림이 다른 창에 나오는 패널: 초점만 잃은 것이고 화면은 계속 보인다.
+            playingWhilePaused = true;
+            return;
+        }
+        pausePlayback();
+    }
+
+    private void pausePlayback() {
         if (engine != null) engine.pause();
         if (panel != null) panel.onPause();
         glView.onPause();
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (playingWhilePaused) {
+            playingWhilePaused = false;
+            savePositionNow();
+            pausePlayback();
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        playingWhilePaused = false;
         hideSystemUi();
         glView.onResume();
         if (panel != null) panel.onResume();

@@ -1,0 +1,51 @@
+// The PICO headset side of the app: a window that shows a video surface to each eye separately
+// (PICO Spatial SDK), and the bridge to the headset's own 2D-to-3D converter. Kept in a module
+// of its own so the Kotlin, Compose and Spatial SDK toolchain touches nothing but the pico
+// flavour of the app.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+android {
+    namespace 'com.nautymac.picostereo'
+    compileSdk = 36
+
+    defaultConfig {
+        // The Spatial SDK itself needs PICO OS 6 (API 35).
+        minSdk 35
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = '11'
+    }
+}
+
+dependencies {
+    implementation platform('com.pico.spatial:bom:6.3.4')
+    implementation 'com.pico.spatial.core:core'
+    implementation 'com.pico.spatial.ui:platform'
+    implementation 'com.pico.spatial.ui:foundation'
+    implementation 'com.pico.spatial.ui:design'
+    implementation 'com.pico.spatial.sense:sense'
+    implementation 'com.pico.spatial.tracking:tracking'
+    implementation 'androidx.core:core-ktx:1.13.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+}
+
+// The Spatial SDK brings its own builds of these Compose modules; the stock ones clash with them.
+configurations.configureEach {
+    exclude group: 'androidx.compose.ui', module: 'ui'
+    exclude group: 'androidx.compose.ui', module: 'ui-graphics'
+    exclude group: 'androidx.compose.ui', module: 'ui-text'
+    exclude group: 'androidx.compose.foundation', module: 'foundation'
+}

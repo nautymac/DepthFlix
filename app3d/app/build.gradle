@@ -11,7 +11,7 @@ if (keystorePropsFile.exists()) {
 
 android {
     namespace 'com.nauty.p3d'
-    compileSdk 34
+    compileSdk 36         // PICO Spatial SDK(pico 플레이버)가 요구한다. 컴파일 기준일 뿐 targetSdk 는 그대로다
 
     defaultConfig {
         applicationId "com.nauty.p3d"
@@ -52,6 +52,17 @@ android {
             applicationIdSuffix ".redmagic"
         }
 
+        // PICO 헤드셋 (PICO OS 6, Space Pro). 패널이 아니라 눈마다 화면이 따로 있어서
+        // 위빙이 없다. 우리 GL 이 만든 좌우(SBS) 프레임을 헤드셋의 "입체 화면" 창
+        // (:picostereo 모듈, PICO Spatial SDK)의 서피스에 그리면 헤드셋이 절반씩 각 눈에
+        // 보여 준다. 2D 소스는 헤드셋 자체의 2D→3D 변환기로 넘긴다. 앱의 화면들은
+        // 평범한 안드로이드 액티비티 그대로이고 PICO OS 가 평면 창으로 띄운다.
+        pico {
+            dimension "device"
+            applicationIdSuffix ".pico"
+            minSdk 35             // Spatial SDK 가 PICO OS 6 을 요구한다
+        }
+
         github {
             dimension "dist"
             buildConfigField "boolean", "PLAY", "false"
@@ -67,9 +78,19 @@ android {
     }
 
     sourceSets {
-        // LeiaBackend(com.leia.* 를 직접 참조하는 유일한 클래스)는 github 에서만 앱에
-        // 그대로 컴파일한다. play 는 아래 leiabridge 태스크가 따로 dex 로 만든다.
-        github { java.srcDirs += 'src/leiabridge/java' }
+        // LeiaBackend(com.leia.* 를 직접 참조하는 유일한 클래스)는 Leia 기기의 github
+        // 변형에서만 앱에 그대로 컴파일한다. play 는 아래 leiabridge 태스크가 따로 dex 로
+        // 만든다. Leia 시험 액티비티와 Leia 용 Panel 도 같은 이유로 src/leiaGithub 에
+        // 모아 두 변형이 같이 쓴다 — pico 변형에는 CNSDK 가 없어 이것들이 컴파일되지 않는다.
+        // (유튜브 YouTube.java 는 src/github 에 그대로 있어 pico 도 같이 쓴다.)
+        lumepadGithub {
+            java.srcDirs += ['src/leiaGithub/java', 'src/leiabridge/java']
+            manifest.srcFile 'src/leiaGithub/AndroidManifest.xml'
+        }
+        redmagicGithub {
+            java.srcDirs += ['src/leiaGithub/java', 'src/leiabridge/java']
+            manifest.srcFile 'src/leiaGithub/AndroidManifest.xml'
+        }
     }
 
     compileOptions {
@@ -136,6 +157,10 @@ abstract class DexLeiaBridge extends DefaultTask {
 androidComponents {
     // Lume Pad 2 는 Play 에 올리지 않는다 (실기도 없다). lumepadPlay 는 만들지 않는다.
     beforeVariants(selector().withFlavor(new kotlin.Pair("device", "lumepad"))
+                             .withFlavor(new kotlin.Pair("dist", "play"))) { it.enable = false }
+
+    // PICO 판도 Play 에 올리지 않는다 (play 판의 Panel 은 Leia 커넥터 로더다).
+    beforeVariants(selector().withFlavor(new kotlin.Pair("device", "pico"))
                              .withFlavor(new kotlin.Pair("dist", "play"))) { it.enable = false }
 
     // redmagic + github: 커넥터 jar 를 실행 시에도 동봉한다 (위 dependencies 주석 참고).
@@ -233,6 +258,20 @@ dependencies {
     // github: 앱에 동봉. play: 컴파일에만 쓰고 실행 시엔 기기 것을 쓴다 — 그래서 redmagic
     // 은 compileOnly 로 두고, github 변형에만 런타임 의존성을 androidComponents 에서
     // 따로 붙인다 (Gradle 에 redmagicGithubImplementation 같은 조합 설정은 없다).
+    // PICO 헤드셋: 입체 화면 창과 헤드셋 2D→3D 변환기 연결. Kotlin·Compose 는 그 모듈 안에만 있다.
+    picoImplementation project(':picostereo')
+
     lumepadImplementation fileTree(dir: 'libs/lumepad', include: ['leia-cnsdk*.jar'])
     redmagicCompileOnly   fileTree(dir: 'libs/redmagic', include: ['leia-cnsdk*.jar'])
+}
+
+// Spatial SDK 는 이 Compose 모듈들을 자체 빌드로 들고 온다 — 표준 것과 겹치면 클래스가
+// 중복된다. SDK 가 클래스패스에 있는 pico 변형의 구성에만 적용한다.
+configurations.configureEach { configuration ->
+    if (configuration.name.toLowerCase().contains('pico')) {
+        configuration.exclude group: 'androidx.compose.ui', module: 'ui'
+        configuration.exclude group: 'androidx.compose.ui', module: 'ui-graphics'
+        configuration.exclude group: 'androidx.compose.ui', module: 'ui-text'
+        configuration.exclude group: 'androidx.compose.foundation', module: 'foundation'
+    }
 }

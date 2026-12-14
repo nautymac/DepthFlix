@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pico_player_hint">The picture is in the 3D screen window.\nThis window is the remote: play, seek and settings.</string>
+    <string name="pico_screen_closed">The 3D screen was closed, so playback was stopped.</string>
+</resources>

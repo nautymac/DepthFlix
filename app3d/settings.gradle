@@ -3,8 +3,13 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google(); mavenCentral()
+        // PICO Spatial SDK — pico 플레이버(:picostereo 모듈)만 쓴다.
+        maven { url = uri("https://artifact.bytedance.com/repository/Volcengine") }
+    }
 }
 rootProject.name = "P3DPlayer"
 include ':app'
 include ':ffmpeg'
+include ':picostereo'

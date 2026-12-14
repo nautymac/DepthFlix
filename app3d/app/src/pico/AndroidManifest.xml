@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    PICO 헤드셋 (PICO OS 6) 판.
+
+    앱의 화면들은 평범한 액티비티 그대로이고 PICO OS 가 평면 창으로 띄운다. 추가되는 것은
+    "입체 화면" 창 하나뿐이며 :picostereo 모듈이 들고 온다(그 액티비티와 <queries> 는 모듈
+    매니페스트에 있다). 프로세스가 시작될 때 그 창을 PICO OS 에 등록하려고 Application
+    클래스를 지정한다.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:name="com.nauty.p3d.PicoApplication" />
+
+</manifest>

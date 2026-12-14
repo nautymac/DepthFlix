@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- PICO's own video player carries the headset's 2D-to-3D converter. It is only looked up,
+         never started; without it the screen still works and conversion is simply unavailable. -->
+    <queries>
+        <package android:name="com.picoxr.videoplayer" />
+    </queries>
+
+    <application>
+        <!-- The activity behind the stereo screen window. No launchMode: the Spatial SDK
+             manages it. -->
+        <activity
+            android:name="com.nautymac.picostereo.PicoScreenActivity"
+            android:configChanges="screenLayout|screenSize|smallestScreenSize|orientation|keyboard|keyboardHidden|navigation"
+            android:exported="false" />
+
+        <!-- Self-test for the stereo screen: draws a test picture, needs no PC and no file.
+             Exported so it can be started over adb on a headset. -->
+        <activity
+            android:name="com.nautymac.picostereo.PicoStereoTestActivity"
+            android:exported="true"
+            android:label="@string/picostereo_test_title" />
+    </application>
+
+</manifest>

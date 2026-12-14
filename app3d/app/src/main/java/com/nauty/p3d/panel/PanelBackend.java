@@ -57,11 +57,33 @@ public interface PanelBackend {
     void setMonoSource(boolean mono);
 
     /**
+     * 소스 판별을 못 했다고 알려준다 (스트림·유튜브처럼 프레임을 미리 뜯어 볼 수 없는 소스).
+     *
+     * 그때 {@link #setMonoSource} 는 불리지 않는다 — 임시 추측으로는 부르지 않는 것이 규칙이라서다.
+     * 엔진을 갈아 끼우는 데 비용이 드는 패널(Leia)은 그대로 두는 편이 낫고, 그래서 기본은
+     * 아무 일도 하지 않는다. 추측만으로 움직여도 손해가 없는 패널이 받아서 쓴다.
+     *
+     * @param looksMono 파일명·제목으로 본 임시 추측이 2D 인지
+     */
+    default void onSourceUndetected(boolean looksMono) { }
+
+    /**
      * 2D→3D 시차 강도. 슬라이더와 같은 눈금(1.0 = 기본).
      * 시어를 쓰는 기기는 뷰가 직접 받으므로 할 일이 없다.
      */
     void setConversionStrength(float v);
 
+
+    /**
+     * 플레이어 창이 일시정지(onPause)돼도 그림이 계속 보이는 패널이면 true.
+     *
+     * PICO 헤드셋은 그림이 이 앱의 창이 아니라 따로 뜬 "입체 화면" 창에 나온다. 보는 사람이
+     * 그 창을 보면 초점이 그리로 가고, PICO OS 는 그것만으로 플레이어 액티비티를 일시정지
+     * 상태로 둔다 — 창은 그대로 보이는데도. 그때 재생을 멈추면 화면을 보는 순간 영상이
+     * 서 버린다. true 면 플레이어는 onPause 에서 멈추지 않고, 정말 안 보이게 되는 onStop
+     * 에서 멈춘다. 패널이 화면을 직접 차지하는 기기(Leia, ProMa)는 false 다.
+     */
+    default boolean playsWhilePaused() { return false; }
 
     void onResume();
     void onPause();

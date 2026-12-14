@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picostereo_idle">재생 중인 영상이 없습니다. 앱 창에서 스트림이나 영상을 시작하세요.</string>
+    <string name="picostereo_converting">2D→3D: 헤드셋이 화면을 3D로 바꾸고 있습니다.</string>
+    <string name="picostereo_converter_unavailable">헤드셋의 2D→3D 변환을 쓸 수 없어 평면으로 보여 줍니다.</string>
+    <string name="picostereo_converter_stalled">헤드셋의 2D→3D 변환이 응답하지 않습니다.</string>
+    <string name="picostereo_no_texture">화면을 만들지 못했습니다.</string>
+    <string name="picostereo_layout_mono">2D</string>
+    <string name="picostereo_layout_sbs">좌우 3D</string>
+    <string name="picostereo_layout_tb">상하 3D</string>
+    <string name="picostereo_test_title">3D 화면 시험</string>
+    <string name="picostereo_test_intro">3D 화면 시험입니다. 그림을 고르면 3D 화면 창에 나옵니다.</string>
+    <string name="picostereo_test_running">3D 화면 창에 "%1$s" 시험 그림을 보여 주고 있습니다.</string>
+    <string name="picostereo_test_no_converter">여기서는 2D→3D를 쓸 수 없습니다 (%1$s). 평면으로 보여 줍니다.</string>
+    <string name="picostereo_test_sbs">좌우 3D</string>
+    <string name="picostereo_test_tb">상하 3D</string>
+    <string name="picostereo_test_mono">평면 (2D)</string>
+    <string name="picostereo_test_convert">2D→3D (헤드셋 변환)</string>
+    <string name="picostereo_test_close">닫기</string>
+    <string name="picostereo_test_make_sbs">시험 영상 만들기 (좌우 3D)</string>
+    <string name="picostereo_test_make_mono">시험 영상 만들기 (2D)</string>
+    <string name="picostereo_test_making">Movies/PicoStereoTest에 %1$s 파일을 만드는 중입니다. 몇 초 걸립니다.</string>
+    <string name="picostereo_test_made">Movies/PicoStereoTest/%1$s 저장 완료. 플레이어에서 열어 실제 영상 재생을 확인하세요.</string>
+    <string name="picostereo_test_make_failed">시험 영상을 만들지 못했습니다: %1$s</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picostereo_idle">Nothing is playing. Start a stream or a video in the app\'s own window.</string>
+    <string name="picostereo_converting">2D to 3D: the headset is converting the picture.</string>
+    <string name="picostereo_converter_unavailable">The headset\'s 2D to 3D converter is not available. Showing the picture flat.</string>
+    <string name="picostereo_converter_stalled">The headset\'s 2D to 3D converter stopped answering.</string>
+    <string name="picostereo_no_texture">The screen could not be created.</string>
+    <string name="picostereo_layout_mono">2D</string>
+    <string name="picostereo_layout_sbs">Side by side 3D</string>
+    <string name="picostereo_layout_tb">Top and bottom 3D</string>
+    <string name="picostereo_test_title">3D screen test</string>
+    <string name="picostereo_test_intro">3D screen test. Pick a picture; it appears in the 3D screen window.</string>
+    <string name="picostereo_test_running">Showing the "%1$s" test picture in the 3D screen window.</string>
+    <string name="picostereo_test_no_converter">2D to 3D is not available here (%1$s). Showing the picture flat.</string>
+    <string name="picostereo_test_sbs">Side by side 3D</string>
+    <string name="picostereo_test_tb">Top and bottom 3D</string>
+    <string name="picostereo_test_mono">Flat (2D)</string>
+    <string name="picostereo_test_convert">2D to 3D (headset converter)</string>
+    <string name="picostereo_test_close">Close</string>
+    <string name="picostereo_test_make_sbs">Make a test video (side by side 3D)</string>
+    <string name="picostereo_test_make_mono">Make a test video (2D)</string>
+    <string name="picostereo_test_making">Writing %1$s to Movies/PicoStereoTest. It takes a few seconds.</string>
+    <string name="picostereo_test_made">Saved Movies/PicoStereoTest/%1$s. Open it in a player to check a real video.</string>
+    <string name="picostereo_test_make_failed">The test video could not be written: %1$s</string>
+</resources>

@@ -2,6 +2,7 @@
 app3d/build/
 app3d/app/build/
 app3d/ffmpeg/build/
+app3d/picostereo/build/
 app3d/ffmpeg/.cxx/
 app3d/.gradle/
 app3d/local.properties
