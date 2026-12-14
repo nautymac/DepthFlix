@@ -4,8 +4,11 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.MotionEvent
 import android.view.Surface
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +76,7 @@ internal fun ScreenRoot() {
     val screen = ScreenHub.current
     PicoTheme {
         Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().picturePointer(screen)) {
                 // Black surround for pictures that are not the window's shape; the panel floats
                 // just in front of it.
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black))
@@ -80,6 +85,51 @@ internal fun ScreenRoot() {
                 }
             }
             ScreenBar(screen)
+        }
+    }
+}
+
+/**
+ * Reports pinches on the picture to the screen's owner, as fractions of the picture.
+ *
+ * PICO OS turns "look at a spot and pinch" (or a controller ray and its trigger) into an
+ * ordinary pointer on the window, so this is plain pointer handling. Events are read on the
+ * way down to the children, because the panel's view sits on top of this area.
+ */
+private fun Modifier.picturePointer(screen: PicoScreen?): Modifier {
+    if (screen == null) return this
+    return pointerInput(screen, screen.generation) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val aspect = if (screen.config.displayAspect > 0f) screen.config.displayAspect else 16f / 9f
+            // The picture is the largest rectangle of its shape that fits, centred.
+            val pictureWidth = minOf(size.width.toFloat(), size.height * aspect)
+            val pictureHeight = pictureWidth / aspect
+            val left = (size.width - pictureWidth) / 2f
+            val top = (size.height - pictureHeight) / 2f
+            fun fractionX(x: Float) = ((x - left) / pictureWidth).coerceIn(0f, 1f)
+            fun fractionY(y: Float) = ((y - top) / pictureHeight).coerceIn(0f, 1f)
+
+            val start = down.position
+            val inside =
+                start.x in left..(left + pictureWidth) && start.y in top..(top + pictureHeight)
+            if (!inside) return@awaitEachGesture
+            screen.dispatchTouch(MotionEvent.ACTION_DOWN, fractionX(start.x), fractionY(start.y))
+            var last = start
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null) {
+                    screen.dispatchTouch(MotionEvent.ACTION_CANCEL, fractionX(last.x), fractionY(last.y))
+                    break
+                }
+                last = change.position
+                if (!change.pressed) {
+                    screen.dispatchTouch(MotionEvent.ACTION_UP, fractionX(last.x), fractionY(last.y))
+                    break
+                }
+                screen.dispatchTouch(MotionEvent.ACTION_MOVE, fractionX(last.x), fractionY(last.y))
+            }
         }
     }
 }

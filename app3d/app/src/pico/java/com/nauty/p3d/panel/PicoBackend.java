@@ -239,6 +239,12 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         return false;
     }
 
+    /** 그림 위를 꼬집는 것은 아직 아무 일도 하지 않는다. 조작은 이 앱의 창에서 한다. */
+    @Override
+    public boolean onTouch(int action, float x, float y) {
+        return false;
+    }
+
     @Override
     public boolean onKeyEvent(KeyEvent event) {
         // 화면 창을 보고 있어도 재생 키(스페이스·방향키·미디어 키)가 먹게 한다.

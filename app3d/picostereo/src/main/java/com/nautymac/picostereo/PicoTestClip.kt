@@ -58,6 +58,43 @@ internal object PicoTestClip {
     }
 
     /**
+     * Marks the spot the viewer pinched, in every eye's picture, so the mapping from the
+     * pinch to the picture can be checked by eye: the ring should sit where one looked.
+     *
+     * @param x fraction across one eye's picture, negative for no mark
+     * @param held true while the pinch is held (filled), false after it was let go (ring)
+     */
+    @Synchronized
+    fun mark(canvas: Canvas, width: Int, height: Int, layout: Int, x: Float, y: Float, held: Boolean) {
+        if (x < 0f || y < 0f) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        when (layout) {
+            PicoScreen.LAYOUT_SBS -> {
+                ring(canvas, 0f, 0f, w / 2f, h, x, y, held)
+                ring(canvas, w / 2f, 0f, w / 2f, h, x, y, held)
+            }
+            PicoScreen.LAYOUT_TB -> {
+                ring(canvas, 0f, 0f, w, h / 2f, x, y, held)
+                ring(canvas, 0f, h / 2f, w, h / 2f, x, y, held)
+            }
+            else -> ring(canvas, 0f, 0f, w, h, x, y, held)
+        }
+    }
+
+    private fun ring(canvas: Canvas, left: Float, top: Float, w: Float, h: Float, x: Float, y: Float, held: Boolean) {
+        val squeeze = (w / h) / (16f / 9f)
+        val cx = left + w * x
+        val cy = top + h * y
+        val radius = h * 0.035f
+        fill.color = Color.MAGENTA
+        fill.style = if (held) Paint.Style.FILL else Paint.Style.STROKE
+        fill.strokeWidth = h * 0.008f
+        canvas.drawOval(cx - radius * squeeze, cy - radius, cx + radius * squeeze, cy + radius, fill)
+        fill.style = Paint.Style.FILL
+    }
+
+    /**
      * One eye's picture: a label, a counter, a bar that moves, and discs that sit a little to
      * one side in each eye so that the pair shows depth.
      */

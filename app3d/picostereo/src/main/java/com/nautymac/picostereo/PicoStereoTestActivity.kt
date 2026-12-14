@@ -33,6 +33,11 @@ class PicoStereoTestActivity : Activity() {
     private var status: TextView? = null
     @Volatile private var drawing = false
 
+    // Where the viewer last pinched on the picture, as fractions of it; negative when nowhere.
+    @Volatile private var pinchX = -1f
+    @Volatile private var pinchY = -1f
+    @Volatile private var pinching = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val column =
@@ -115,6 +120,16 @@ class PicoStereoTestActivity : Activity() {
                         return true
                     }
 
+                    override fun onTouch(action: Int, x: Float, y: Float): Boolean {
+                        pinchX = x
+                        pinchY = y
+                        pinching = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
+                        if (action != MotionEvent.ACTION_MOVE) {
+                            Log.i(PicoStereo.TAG, "self-test: pinch action=$action at %.3f, %.3f".format(x, y))
+                        }
+                        return true
+                    }
+
                     override fun onKeyEvent(event: KeyEvent) = false
 
                     override fun onMotionEvent(event: MotionEvent) = false
@@ -139,6 +154,7 @@ class PicoStereoTestActivity : Activity() {
                         val canvas = surface.lockHardwareCanvas()
                         try {
                             PicoTestClip.draw(canvas, width, height, layout, frame, tinted = true)
+                            PicoTestClip.mark(canvas, width, height, layout, pinchX, pinchY, pinching)
                         } finally {
                             surface.unlockCanvasAndPost(canvas)
                         }

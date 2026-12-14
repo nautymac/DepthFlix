@@ -72,6 +72,16 @@ class PicoScreen internal constructor(
          */
         fun onConverterFailed(reason: String): Boolean
 
+        /**
+         * The viewer pinched on the picture (looked at a spot and pinched, or pointed a
+         * controller and pulled the trigger).
+         *
+         * @param action [MotionEvent.ACTION_DOWN], ACTION_MOVE, ACTION_UP or ACTION_CANCEL
+         * @param x where on the picture one eye sees, 0 at its left edge and 1 at its right
+         * @param y 0 at the top of that picture and 1 at the bottom
+         */
+        fun onTouch(action: Int, x: Float, y: Float): Boolean
+
         /** A key pressed while the screen window had the focus. */
         fun onKeyEvent(event: KeyEvent): Boolean
 
@@ -162,6 +172,9 @@ class PicoScreen internal constructor(
                 .onFailure { Log.w(PicoStereo.TAG, "onScreenClosed", it) }
         }
     }
+
+    internal fun dispatchTouch(action: Int, x: Float, y: Float): Boolean =
+        !detached && runCatching { listener.onTouch(action, x, y) }.getOrDefault(false)
 
     internal fun dispatchKey(event: KeyEvent): Boolean =
         !detached && runCatching { listener.onKeyEvent(event) }.getOrDefault(false)
