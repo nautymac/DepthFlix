@@ -248,6 +248,12 @@ public class MainActivity extends Activity {
             boolean wantSubtitle = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getBoolean(KEY_YT_WANT_SUBTITLE, true);
             openYoutube(url, wantSubtitle);
+        } else {
+            // 유튜브가 아닌 일반 영상/스트림 URL 도 공유로 받아 바로 재생한다 —
+            // "Open URL" 버튼의 비-유튜브 경로(open())와 같다. 재생 못 하는 주소면
+            // PlayerActivity 가 알아서 오류 처리한다. 2D→3D 변환은 소스와 무관하게
+            // 재생 쪽에서 동일하게 적용되므로 여기서 따로 손댈 것이 없다.
+            open(Uri.parse(url), url);
         }
     }
 
