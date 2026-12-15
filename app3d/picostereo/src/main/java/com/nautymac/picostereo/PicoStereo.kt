@@ -11,13 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.foundation.dsl.Form
 import com.pico.spatial.ui.foundation.dsl.Placement
-import com.pico.spatial.ui.foundation.dsl.PlacementContext
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.containers.closeWindowContainer
 import com.pico.spatial.ui.platform.containers.openWindowContainer
+import com.pico.spatial.ui.platform.resize.ContainerResizeRestriction
 
 /**
  * The stereo screen of a PICO headset, for an app that is otherwise an ordinary Android app.
@@ -86,25 +86,17 @@ private fun picoStereoApp(scope: SpatialAppScope) =
         WindowContainer(
             id = PicoStereo.CONTAINER_ID,
             form = Form.Planar,
-            defaultSize = WindowContainerSize(width = 1600.dp, height = 980.dp),
-            enableMaterialBackground = true,
-            placement = ::screenPlacement,
+            // The window is the picture and nothing else, so it is one the viewer takes in
+            // without turning the head. The bar and the panel hang outside its edges.
+            defaultSize = WindowContainerSize(width = 1280.dp, height = 720.dp),
+            defaultResizeRestriction = ContainerResizeRestriction.UniformResizable,
+            enableMaterialBackground = false,
+            // Where PICO OS opens any window: straight ahead, in front of the app's own one.
+            // Everything needed while watching is on the screen itself, so covering that
+            // window is the point.
+            placement = { Placement.none() },
             targetActivity = PicoScreenActivity::class.java,
         ) {
             ScreenRoot()
         }
     }
-
-/**
- * Where the screen opens: above the app's own window when PICO OS lists one, so the picture
- * does not land on top of the window the viewer is controlling it from.
- */
-private fun screenPlacement(context: PlacementContext): Placement {
-    val others = context.containers.filter { it.id != PicoStereo.CONTAINER_ID }
-    Log.i(
-        PicoStereo.TAG,
-        "placing the screen; app windows: " + context.containers.joinToString { "${it.id}/${it.tag}" },
-    )
-    val anchor = others.lastOrNull() ?: return Placement.none()
-    return Placement.top(anchor)
-}

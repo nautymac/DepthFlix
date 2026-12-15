@@ -33,6 +33,12 @@ class PicoStereoTestActivity : Activity() {
     private var status: TextView? = null
     @Volatile private var drawing = false
 
+    // For the controls (--es bar handle: the bar a PC stream has).
+    private var handleBar = false
+    private var playing = true
+    private var depth = 3
+    private var swapped = false
+
     // Where the viewer last pinched on the picture, as fractions of it; negative when nowhere.
     @Volatile private var pinchX = -1f
     @Volatile private var pinchY = -1f
@@ -62,6 +68,7 @@ class PicoStereoTestActivity : Activity() {
         column.addView(button(R.string.picostereo_test_make_mono) { makeClip("mono") })
         column.addView(button(R.string.picostereo_test_close) { finish() })
         setContentView(column)
+        handleBar = intent.getStringExtra("bar") == "handle"
         intent.getStringExtra("mode")?.let { start(it) }
         intent.getStringExtra("make")?.let { makeClip(it) }
     }
@@ -124,6 +131,7 @@ class PicoStereoTestActivity : Activity() {
                         pinchX = x
                         pinchY = y
                         pinching = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
+                        if (action == MotionEvent.ACTION_UP && !handleBar) screen?.toggleBar()
                         if (action != MotionEvent.ACTION_MOVE) {
                             Log.i(PicoStereo.TAG, "self-test: pinch action=$action at %.3f, %.3f".format(x, y))
                         }
@@ -133,8 +141,66 @@ class PicoStereoTestActivity : Activity() {
                     override fun onKeyEvent(event: KeyEvent) = false
 
                     override fun onMotionEvent(event: MotionEvent) = false
+
+                    override fun onText(text: CharSequence): Boolean {
+                        Log.i(PicoStereo.TAG, "self-test: typed \"$text\"")
+                        screen?.showMessage(text.toString())
+                        return true
+                    }
+
+                    override fun onDeleteText(before: Int) = true
                 },
             )
+        showControls()
+    }
+
+    /** Every kind of control the screen has, with nothing real behind it. */
+    private fun showControls() {
+        val screen = screen ?: return
+        val play =
+            PicoButton(
+                if (playing) PicoIcons.PAUSE else PicoIcons.PLAY,
+                "Play",
+                false,
+                {
+                    playing = !playing
+                    screen.holdBar(!playing)
+                    showControls()
+                },
+            )
+        val keyboard = PicoButton(PicoIcons.KEYBOARD, "Keyboard", handleBar, { screen.toggleKeyboard() })
+        val settings = PicoButton(PicoIcons.SETTINGS, "Settings", true, { showPanel() })
+        screen.setBar(
+            if (handleBar) PicoScreen.BAR_HANDLE else PicoScreen.BAR_AUTO_HIDE,
+            listOf(PicoButton(PicoIcons.BACK, "Back", true, { finish() }), play),
+            listOf(keyboard, settings),
+        )
+        if (!handleBar) {
+            screen.setTimeline(754_000, 4_800_000) { screen.setTimeline(it, 4_800_000, null) }
+        }
+    }
+
+    private fun showPanel() {
+        val screen = screen ?: return
+        screen.showPanel(
+            "Settings",
+            listOf(
+                PicoRow.header("3D"),
+                PicoRow.action("Source", "Side by side", {
+                    screen.showPanel(
+                        "Source",
+                        listOf("2D", "Side by side", "Top and bottom").map {
+                            PicoRow.option(it, it == "Side by side", { showPanel() })
+                        },
+                        { showPanel() },
+                    )
+                }),
+                PicoRow.stepper("Depth", depth.toString(), { depth--; showPanel() }, { depth++; showPanel() }),
+                PicoRow.toggle("Swap eyes", swapped, { swapped = !swapped; showPanel() }),
+                PicoRow.text("A line of text that explains something and needs two lines to do it."),
+            ),
+            null,
+        )
     }
 
     /** Draws the test picture on a thread of its own until told to stop. */

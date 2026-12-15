@@ -158,6 +158,26 @@ public final class MediaLibrary {
         return out;
     }
 
+    /** 한 폴더의 첫 파일 (목록의 순서 그대로). 폴더 표지를 만드는 데 쓴다. */
+    static Item firstIn(Context ctx, Kind kind, String folder) {
+        Cursor c = null;
+        try {
+            String like = folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%";
+            c = ctx.getContentResolver().query(content(kind), cols(kind),
+                    MediaStore.MediaColumns.DATA + " LIKE ? ESCAPE '\\'", new String[]{like}, order(kind));
+            while (c != null && c.moveToNext()) {
+                String data = c.getString(2);
+                if (!folder.equals(parentOf(data))) continue;      // 하위 폴더의 것
+                return new Item(Uri.withAppendedPath(content(kind), String.valueOf(c.getLong(0))),
+                        c.getString(1), folder, data);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
     /** 목록에서 이 URI 의 자리. 없으면 -1. */
     public static int indexOf(List<Item> items, Uri uri) {
         if (uri == null || items == null) return -1;

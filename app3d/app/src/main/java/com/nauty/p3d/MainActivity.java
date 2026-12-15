@@ -14,6 +14,7 @@ import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -63,7 +64,7 @@ public class MainActivity extends Activity {
     private final List<Uri>    uris   = new ArrayList<>();
     private List<MediaLibrary.Folder> folders = new ArrayList<>();
 
-    private ListView list;
+    private AbsListView list;
     private TextView empty, crumb;
     private Button   btnMode;
 
@@ -92,6 +93,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
 
+        if (getResources().getBoolean(R.bool.headset_ui)) buildHeadsetUi();
+        else buildTabletUi();
+
+        if (!hasStoragePermission()) {
+            requestPermissions(storagePermissions(), REQ_PERM);
+        } else {
+            reload();
+        }
+
+        handleShareIntent(getIntent());
+    }
+
+    private void buildTabletUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
@@ -196,14 +210,153 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+    }
 
-        if (!hasStoragePermission()) {
-            requestPermissions(storagePermissions(), REQ_PERM);
-        } else {
+    // ---------------------------------------------------------- 헤드셋용 화면
+
+    private static final String KEY_CARDS = "list_cards";
+
+    /** 헤드셋용 목록. 태블릿 화면이면 null — 그때는 아래 것들도 전부 쓰이지 않는다. */
+    private LibraryGrid grid;
+    private final List<LibraryGrid.Row> rows = new ArrayList<>();
+    private TextView tabVideos, tabPhotos, tabUsb, backButton, viewCards, viewSimple;
+
+    /**
+     * 시선과 꼬집기로 쓰는 화면. 하는 일은 태블릿 화면과 같고, 거기서 길게 눌러야 하던 것
+     * (폴더 고정, USB 둘러보기, 이어보기 지우기)과 뒤로 가기가 여기서는 보이는 버튼이다 —
+     * 헤드셋에는 안드로이드의 뒤로 버튼이 없다.
+     */
+    private void buildHeadsetUi() {
+        int gap = dp(12);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF1D1E20);
+        root.setPadding(dp(28), dp(24), dp(28), dp(12));
+
+        LinearLayout tabs = headsetRow();
+        tabVideos = addPill(tabs, R.string.lib_videos, v -> showKind(MediaLibrary.Kind.VIDEO));
+        tabPhotos = addPill(tabs, R.string.lib_photos, v -> showKind(MediaLibrary.Kind.IMAGE));
+        tabUsb = addPill(tabs, R.string.lib_usb, v -> { if (!usbMode) openUsb(false); });
+        addPill(tabs, R.string.lib_open_url, v -> chooseNetworkSource());
+        tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        viewSimple = addPill(tabs, R.string.lib_simple, v -> setCards(false));
+        viewCards = addPill(tabs, R.string.lib_cards, v -> setCards(true));
+        root.addView(tabs);
+
+        LinearLayout where = headsetRow();
+        backButton = addPill(where, R.string.lib_back, v -> onBackPressed());
+        crumb = new TextView(this);
+        crumb.setTextColor(Color.WHITE);
+        crumb.setTextSize(20f);
+        crumb.setSingleLine(true);
+        crumb.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        crumb.setPadding(dp(8), 0, dp(8), 0);
+        where.addView(crumb, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        usbButton = addPill(where, R.string.usb, v -> {
+            if (usbMode) { releaseUsb(); return; }
+            String volume = UsbLibrary.mountedVolume(MainActivity.this);
+            if (volume != null) openReleaseScreen(UsbLibrary.volumeTree(volume));
+            else toastLong(R.string.usb_not_attached);
+        });
+        where.setMinimumHeight(dp(56));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wp.topMargin = gap;
+        wp.bottomMargin = gap;
+        root.addView(where, wp);
+
+        recentBox = new LinearLayout(this);
+        recentBox.setOrientation(LinearLayout.VERTICAL);
+        recentBox.setVisibility(View.GONE);
+        root.addView(recentBox);
+
+        empty = new TextView(this);
+        empty.setTextColor(0xFFB5B8BD);
+        empty.setTextSize(18f);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(0, dp(48), 0, dp(48));
+        empty.setText(R.string.searching);
+        root.addView(empty);
+
+        grid = new LibraryGrid(this, new LibraryGrid.Listener() {
+            @Override public void onOpen(int position) { openItem(position); }
+            @Override public void onPin(int position)  { togglePin(position); }
+        });
+        grid.setPadding(0, dp(4), 0, dp(16));
+        list = grid;
+        root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+        setCards(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CARDS, false));
+    }
+
+    private LinearLayout headsetRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        return row;
+    }
+
+    private TextView addPill(LinearLayout row, int text, View.OnClickListener click) {
+        TextView t = LibraryGrid.pill(this, getString(text), click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(10);
+        row.addView(t, lp);
+        return t;
+    }
+
+    private void setCards(boolean on) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CARDS, on).apply();
+        LibraryGrid.select(viewCards, on);
+        LibraryGrid.select(viewSimple, !on);
+        grid.setCards(on);
+    }
+
+    private void showKind(MediaLibrary.Kind k) {
+        usbMode = false;
+        kind = k;
+        openFolder = null;
+        reload();
+    }
+
+    /** 화면 위쪽 버튼들을 지금 보는 것에 맞춘다. */
+    private void updateHeadsetBar() {
+        if (grid == null) return;
+        LibraryGrid.select(tabVideos, !usbMode && kind == MediaLibrary.Kind.VIDEO);
+        LibraryGrid.select(tabPhotos, !usbMode && kind == MediaLibrary.Kind.IMAGE);
+        LibraryGrid.select(tabUsb, usbMode);
+        // 폴더가 하나뿐이면 바로 그 안을 보여주므로 돌아갈 곳이 없다.
+        boolean inside = usbMode || (openFolder != null && folders.size() != 1);
+        backButton.setVisibility(inside ? View.VISIBLE : View.GONE);
+    }
+
+    private void openItem(int pos) {
+        if (usbMode) {
+            onUsbItem(pos);
+        } else if (openFolder == null) {
+            if (pos < 0 || pos >= folders.size()) return;
+            openFolder = folders.get(pos).path;
             reload();
+        } else if (pos >= 0 && pos < uris.size()) {
+            open(uris.get(pos), titles.get(pos));
         }
+    }
 
-        handleShareIntent(getIntent());
+    private void togglePin(int pos) {
+        if (usbMode || openFolder != null || pos < 0 || pos >= folders.size()) return;
+        MediaLibrary.toggleFavorite(this, folders.get(pos).path);
+        reload();
+    }
+
+    private LibraryGrid.Row fileRow(String name, String detail, Uri image, boolean photo) {
+        LibraryGrid.Row r = new LibraryGrid.Row();
+        r.title = name;
+        r.image = image;
+        r.photo = photo;
+        r.format = SourceFormat.fromName(name);
+        String kindOf = photo || r.format == null ? "" : r.format.label(this);
+        r.detail = kindOf.isEmpty() ? detail : detail.isEmpty() ? kindOf : kindOf + "  ·  " + detail;
+        return r;
     }
 
     /**
@@ -331,14 +484,16 @@ public class MainActivity extends Activity {
         showRecent(photo);
         if (usbMode) {
             // USB 에서는 이 버튼이 "기기 목록으로" 다.
-            btnMode.setText(photo ? R.string.mode_photos : R.string.mode_videos);
+            if (btnMode != null) btnMode.setText(photo ? R.string.mode_photos : R.string.mode_videos);
+            updateHeadsetBar();
             loadUsb();
             return;
         }
-        btnMode.setText(photo ? R.string.mode_videos : R.string.mode_photos);
+        if (btnMode != null) btnMode.setText(photo ? R.string.mode_videos : R.string.mode_photos);
 
         if (openFolder == null) loadFolders(photo);
         else                    loadFiles(photo);
+        updateHeadsetBar();
     }
 
     /**
@@ -364,9 +519,21 @@ public class MainActivity extends Activity {
             return;
         }
 
-        crumb.setText(photo ? R.string.crumb_photo_folders : R.string.crumb_video_folders);
+        if (grid != null) crumb.setText(photo ? R.string.lib_photo_folders : R.string.lib_video_folders);
+        else crumb.setText(photo ? R.string.crumb_photo_folders : R.string.crumb_video_folders);
         List<String> display = new ArrayList<>();
-        for (MediaLibrary.Folder f : folders) display.add(f.display(this));
+        rows.clear();
+        for (MediaLibrary.Folder f : folders) {
+            display.add(f.display(this));
+            LibraryGrid.Row r = new LibraryGrid.Row();
+            r.title = MediaLibrary.shortPath(this, f.path);
+            r.detail = getString(R.string.lib_count, f.count);
+            r.folder = true;
+            r.photo = photo;
+            r.pinned = f.favorite;
+            r.coverOf = f.path;
+            rows.add(r);
+        }
         show(display, getString(photo ? R.string.empty_photos : R.string.empty_videos));
     }
 
@@ -375,7 +542,10 @@ public class MainActivity extends Activity {
         uris.clear();
         List<MediaLibrary.Item> items = MediaLibrary.list(this, kind, openFolder);
         List<String> display = new ArrayList<>();
+        rows.clear();
         for (MediaLibrary.Item it : items) {
+            rows.add(fileRow(it.name, photo ? "" : Recents.progress(this, Recents.fileKey(it.path), it.name),
+                    it.uri, photo));
             titles.add(it.name);
             uris.add(it.uri);
             // 영상은 이름으로 3D 를 추측해 같이 보여준다. 사진은 그럴 필요가 없다 —
@@ -384,7 +554,7 @@ public class MainActivity extends Activity {
             String line = f == null ? it.name : it.name + "   [" + f.label(this) + "]";
             display.add(photo ? line : withProgress(line, Recents.fileKey(it.path), it.name));
         }
-        crumb.setText(getString(R.string.crumb_in_folder,
+        crumb.setText(getString(grid != null ? R.string.lib_in_folder : R.string.crumb_in_folder,
                 MediaLibrary.shortPath(this, openFolder), items.size()));
         show(display, getString(R.string.empty_folder));
         if (focusRecent != null) {
@@ -490,15 +660,19 @@ public class MainActivity extends Activity {
 
     private void show(List<String> display, String emptyText) {
         boolean keepScroll = sameView();
-        if (adapter == null) {
+        if (grid != null) {
+            grid.setRows(rows);
+        } else if (adapter == null) {
             adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1,
                     new ArrayList<String>());
             list.setAdapter(adapter);
         }
-        adapter.setNotifyOnChange(false);
-        adapter.clear();
-        adapter.addAll(display);
-        adapter.notifyDataSetChanged();
+        if (grid == null) {
+            adapter.setNotifyOnChange(false);
+            adapter.clear();
+            adapter.addAll(display);
+            adapter.notifyDataSetChanged();
+        }
         if (!keepScroll) list.setSelection(0);
 
         shownOnce   = true;
@@ -1091,7 +1265,7 @@ public class MainActivity extends Activity {
     }
 
     // ---- USB 해제 ----
-    private Button usbButton;
+    private TextView usbButton;
     // ---- 이어보기 ----
     private LinearLayout recentBox;
     private int recentSeq;
@@ -1236,7 +1410,26 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(4);
-        lp.bottomMargin = dp(4);
+        lp.bottomMargin = dp(grid != null ? 10 : 4);
+        if (grid != null) {
+            // 길게 눌러 지우던 것을 옆의 버튼으로 꺼낸다. 줄 자체를 끄는 것은 재생 화면 설정에 있다.
+            t.setTextSize(18f);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setBackground(LibraryGrid.surface(0xFF1F4E5A, dp(16)));
+            t.setClipToOutline(true);
+            LinearLayout line = headsetRow();
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(60), 1f);
+            tp.rightMargin = dp(10);
+            line.addView(t, tp);
+            TextView forget = LibraryGrid.pill(this, "✕", v -> {
+                Recents.forget(this, e.key);
+                showRecent(e.photo);
+            });
+            forget.setContentDescription(getString(R.string.lib_forget));
+            line.addView(forget);
+            recentBox.addView(line, lp);
+            return;
+        }
         recentBox.addView(t, lp);
     }
 
@@ -1251,6 +1444,11 @@ public class MainActivity extends Activity {
     private void showUsbButton() {
         if (usbButton == null) return;
         boolean drive = usbMode || UsbLibrary.mountedVolume(this) != null;
+        if (grid != null) {
+            usbButton.setVisibility(drive ? View.VISIBLE : View.GONE);
+            tabUsb.setVisibility(drive ? View.VISIBLE : View.GONE);
+            return;
+        }
         usbButton.setAlpha(drive ? 1f : 0.45f);
     }
 
@@ -1344,9 +1542,12 @@ public class MainActivity extends Activity {
             where.append(p[1]);
         }
         // 경로 줄 끝에 빼는 법을 붙여 둔다: 버튼의 작은 둘째 줄만으로는 눈에 잘 안 띈다.
-        if (UsbLibrary.removable(tree)) where.append("   ·   ").append(getString(R.string.usb_crumb_release));
+        if (grid == null && UsbLibrary.removable(tree)) {
+            where.append("   ·   ").append(getString(R.string.usb_crumb_release));
+        }
         final String crumbText = where.toString();
-        crumb.setText(getString(R.string.crumb_in_folder, crumbText, 0));
+        final int crumbRes = grid != null ? R.string.lib_in_folder : R.string.crumb_in_folder;
+        crumb.setText(getString(crumbRes, crumbText, 0));
         new Thread(new Runnable() {
             @Override public void run() {
                 final List<UsbLibrary.Entry> entries = UsbLibrary.children(MainActivity.this, tree, here[0]);
@@ -1358,10 +1559,17 @@ public class MainActivity extends Activity {
                         uris.clear();
                         List<String> display = new ArrayList<>();
                         int files = 0;
+                        rows.clear();
                         for (UsbLibrary.Entry e : entries) {
                             if (e.dir) {
                                 display.add("📁 " + e.name);
+                                LibraryGrid.Row r = new LibraryGrid.Row();
+                                r.title = e.name;
+                                r.folder = true;
+                                rows.add(r);
                             } else {
+                                rows.add(fileRow(e.name, e.photo ? "" : Recents.progress(
+                                        MainActivity.this, Recents.usbKey(e.docId), e.name), e.uri, e.photo));
                                 files++;
                                 SourceFormat f = e.photo ? null : SourceFormat.fromName(e.name);
                                 String line = (e.photo ? "🖼 " : "🎬 ") + e.name
@@ -1370,7 +1578,7 @@ public class MainActivity extends Activity {
                                         : withProgress(line, Recents.usbKey(e.docId), e.name));
                             }
                         }
-                        crumb.setText(getString(R.string.crumb_in_folder, crumbText, files));
+                        crumb.setText(getString(crumbRes, crumbText, files));
                         openFolder = null;
                         show(display, getString(R.string.usb_empty));
                         // 다른 USB 폴더로 옮겼으면 맨 위부터. 플레이어에서 돌아온 같은

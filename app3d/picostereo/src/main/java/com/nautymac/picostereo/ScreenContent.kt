@@ -9,30 +9,19 @@ import android.view.Surface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.VideoComponent
@@ -45,13 +34,6 @@ import com.pico.spatial.core.ecs.video.VideoDimensionMode
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.design.PicoTheme
-import com.pico.spatial.ui.design.SegmentControl
-import com.pico.spatial.ui.design.SegmentControlDefaults
-import com.pico.spatial.ui.design.SegmentItem
-import com.pico.spatial.ui.design.Text
-import com.pico.spatial.ui.design.containerCornerRadius
-import com.pico.spatial.ui.design.itemContentPadding
-import com.pico.spatial.ui.design.textStyle
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
@@ -70,21 +52,19 @@ private fun dimensionMode(screen: PicoScreen): VideoDimensionMode =
         else -> VideoDimensionMode.MONO
     }
 
-/** The whole content of the screen window: the picture, and one row of controls under it. */
+/** The whole content of the screen window: the picture, and what hangs around it. */
 @Composable
 internal fun ScreenRoot() {
     val screen = ScreenHub.current
     PicoTheme {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().picturePointer(screen)) {
-                // Black surround for pictures that are not the window's shape; the panel floats
-                // just in front of it.
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
-                if (screen != null) {
-                    key(screen, screen.generation) { StereoPanel(screen, Modifier.fillMaxSize()) }
-                }
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black).picturePointer(screen)) {
+            if (screen != null) {
+                KeyboardTarget(screen)
+                key(screen, screen.generation) { StereoPanel(screen, Modifier.fillMaxSize()) }
             }
-            ScreenBar(screen)
+        }
+        if (screen != null) {
+            key(screen) { ScreenControls(screen) }
         }
     }
 }
@@ -114,6 +94,8 @@ private fun Modifier.picturePointer(screen: PicoScreen?): Modifier {
             val inside =
                 start.x in left..(left + pictureWidth) && start.y in top..(top + pictureHeight)
             if (!inside) return@awaitEachGesture
+            // A pinch that goes to the PC also says the viewer is done with the bar.
+            if (screen.barMode == PicoScreen.BAR_HANDLE) screen.barShown = false
             screen.dispatchTouch(MotionEvent.ACTION_DOWN, fractionX(start.x), fractionY(start.y))
             var last = start
             while (true) {
@@ -133,62 +115,6 @@ private fun Modifier.picturePointer(screen: PicoScreen?): Modifier {
         }
     }
 }
-
-@Composable
-private fun ScreenBar(screen: PicoScreen?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val note = screen?.note
-        val text =
-            when {
-                screen == null -> stringResource(R.string.picostereo_idle)
-                note != null -> note
-                screen.converting -> stringResource(R.string.picostereo_converting)
-                else -> ""
-            }
-        Text(
-            text = text,
-            style = PicoTheme.typography.bodyMedium,
-            color = PicoTheme.colorScheme.labelSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        // While the converter runs the picture is always a side-by-side pair, so there is
-        // nothing to choose.
-        if (screen != null && !screen.converting) {
-            val size = SegmentControlDefaults.Regular
-            SegmentControl(
-                modifier = Modifier.width(420.dp).height(size.height),
-                cornerRadius = size.containerCornerRadius(),
-            ) {
-                LAYOUT_CHOICES.forEach { (layout, label) ->
-                    SegmentItem(
-                        selected = screen.stereoEnabled && screen.layout == layout ||
-                            !screen.stereoEnabled && layout == PicoScreen.LAYOUT_MONO,
-                        onClick = {
-                            screen.layout = layout
-                            screen.stereoEnabled = true
-                        },
-                        title = { Text(stringResource(label)) },
-                        contentPadding = size.itemContentPadding(),
-                        textStyle = size.textStyle(),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private val LAYOUT_CHOICES =
-    listOf(
-        PicoScreen.LAYOUT_MONO to R.string.picostereo_layout_mono,
-        PicoScreen.LAYOUT_SBS to R.string.picostereo_layout_sbs,
-        PicoScreen.LAYOUT_TB to R.string.picostereo_layout_tb,
-    )
 
 /**
  * Everything one picture owns: the texture the app draws into, the panel that shows it, and the
@@ -241,9 +167,10 @@ private class ScreenPipeline(private val context: Context, private val screen: P
                     candidate.onStall = { PicoStereo.runOnMain(::converterStalled) }
                     converter = candidate
                     screen.converting = true
+                    screen.showMessage(context.getString(R.string.picostereo_converting))
                 } catch (e: ConverterUnavailable) {
                     Log.w(PicoStereo.TAG, "2D-to-3D conversion unavailable: ${e.message}", e.cause)
-                    screen.note = context.getString(R.string.picostereo_converter_unavailable)
+                    screen.showMessage(context.getString(R.string.picostereo_converter_unavailable))
                     screen.converterFailed(e.message ?: "unavailable")
                     releaseTexture(immediately = true)
                 }
@@ -255,7 +182,7 @@ private class ScreenPipeline(private val context: Context, private val screen: P
         }
         applyMode()
         if (input == null) {
-            screen.note = context.getString(R.string.picostereo_no_texture)
+            screen.showStatus(context.getString(R.string.picostereo_no_texture))
             return
         }
         Log.i(PicoStereo.TAG, "surface ready: ${config.frameWidth}x${config.frameHeight}" +
@@ -276,7 +203,7 @@ private class ScreenPipeline(private val context: Context, private val screen: P
 
     private fun converterStalled() {
         if (!started || converter == null) return
-        screen.note = context.getString(R.string.picostereo_converter_stalled)
+        screen.showMessage(context.getString(R.string.picostereo_converter_stalled))
         if (screen.converterFailed("stalled")) {
             screen.reconfigure(config.withConvert2d(false))
         }

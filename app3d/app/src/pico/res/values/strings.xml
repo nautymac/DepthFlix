@@ -1,5 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="pico_player_hint">The picture is in the 3D screen window.\nThis window is the remote: play, seek and settings.</string>
     <string name="pico_screen_closed">The 3D screen was closed, so playback was stopped.</string>
+    <string name="pico_player_hint">The picture and its controls are on the screen in front.</string>
+    <string name="pico_list">List</string>
+    <string name="pico_settings">Settings</string>
+    <string name="pico_previous">Previous</string>
+    <string name="pico_next">Next</string>
+    <string name="pico_back_10">Back 10 photos</string>
+    <string name="pico_forward_10">Forward 10 photos</string>
+    <string name="pico_back_30s">Back 30 seconds</string>
+    <string name="pico_forward_30s">Forward 30 seconds</string>
+    <string name="pico_pause">Pause</string>
+    <string name="pico_show_3d">Show in 3D</string>
+    <string name="pico_source">Video format</string>
+    <string name="pico_source_auto">Detect automatically</string>
+    <string name="pico_depth">Depth</string>
+    <string name="pico_convergence">Nearer or farther</string>
+    <string name="pico_swap">Swap left and right eye</string>
+    <string name="pico_aspect">Picture shape</string>
+    <string name="pico_aspect_fine">Picture shape, fine</string>
+    <string name="pico_sub_position">Subtitle height</string>
+    <string name="pico_sub_depth">Bring subtitles forward</string>
+    <string name="pico_recent">Show \"continue watching\" in the list</string>
+    <string name="pico_auto_converge">Set nearer or farther automatically</string>
 </resources>

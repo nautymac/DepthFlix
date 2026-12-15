@@ -1,6 +1,7 @@
 package com.nauty.p3d.panel;
 
 import android.app.Activity;
+import android.content.DialogInterface;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,9 +16,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.nauty.p3d.R;
+import com.nauty.p3d.SourceFormat;
 import com.nauty.p3d.gl.Stereo3DView;
+import com.nautymac.picostereo.PicoButton;
+import com.nautymac.picostereo.PicoIcons;
+import com.nautymac.picostereo.PicoRow;
 import com.nautymac.picostereo.PicoScreen;
 import com.nautymac.picostereo.PicoStereo;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * PICO 헤드셋의 "마지막 한 단계".
@@ -38,8 +46,13 @@ import com.nautymac.picostereo.PicoStereo;
  * 유튜브·스트림처럼 판별을 못 하는 소스는 제목에 3D 표시가 없으면 2D 로 보고 변환기로 보낸다
  * ({@link #onSourceUndetected}).
  *
- * Leia 백엔드와 같은 자리를 차지한다: 이 앱의 창에는 재생 조작만 남고(outputView),
- * Stereo3DView 는 GL 스레드를 얻으려고 1x1 로 깔린다 — PlayerActivity 가 그렇게 한다.
+ * 조작도 그 화면에 있다: 그림 아래의 막대(재생·탐색·목록·설정), 그림 오른쪽의 설정 패널,
+ * 그림 위의 안내 문구. 이 앱의 창은 그 뒤에 가려져 있어서, 거기에 무엇을 띄워도 보는 사람은
+ * 모른다. 그래서 대화상자와 토스트도 모두 여기로 온다({@link #showChoices}, {@link #showMessage}).
+ * 막대는 재생 중에 저절로 사라지고 그림을 꼬집으면 다시 나온다.
+ *
+ * Leia 백엔드와 같은 자리를 차지한다: Stereo3DView 는 GL 스레드를 얻으려고 1x1 로 깔린다 —
+ * PlayerActivity 가 그렇게 한다.
  */
 public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
 
@@ -72,7 +85,8 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
 
     @Override
     public View outputView(Activity a) {
-        // 그림은 입체 화면 창에 있으므로 이 창에는 안내 한 줄만 둔다. 탭은 이 뷰가 받는다.
+        // 그림과 조작은 앞의 입체 화면 창에 있다. 이 창은 그 뒤에 가려지고, 화면을 옆으로
+        // 옮겼을 때나 보이므로 안내 한 줄만 둔다.
         FrameLayout box = new FrameLayout(a);
         box.setBackgroundColor(Color.BLACK);
         TextView hint = new TextView(a);
@@ -239,10 +253,190 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         return false;
     }
 
-    /** 그림 위를 꼬집는 것은 아직 아무 일도 하지 않는다. 조작은 이 앱의 창에서 한다. */
+    /** 그림을 꼬집으면 막대를 부르거나 치운다. 사진은 꼬집은 채 옆으로 밀면 다음/이전 장. */
     @Override
     public boolean onTouch(int action, float x, float y) {
-        return false;
+        if (screen == null || remote == null) return false;
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = x;
+        } else if (action == MotionEvent.ACTION_UP) {
+            float moved = x - downX;
+            if (Math.abs(moved) < SWIPE) {
+                screen.toggleBar();
+            } else if (remote.isPhoto()) {
+                remote.swipePhoto(moved < 0 ? 1 : -1);   // 왼쪽으로 밀면 다음 장
+            }
+        }
+        return true;
+    }
+
+    // --- 조작 (PanelBackend.takeControls) ---
+
+    /** 밀기로 치는 거리. 그림 폭에 대한 비율이다. */
+    private static final float SWIPE = 0.06f;
+
+    private PlayerRemote remote;
+    private float downX;
+    /** 지금 패널이 설정 첫 쪽이면 값이 바뀔 때마다 다시 그린다. 고르기 목록이면 건드리지 않는다. */
+    private boolean settingsShown;
+
+    @Override
+    public boolean takeControls(PlayerRemote remote) {
+        this.remote = remote;
+        return true;
+    }
+
+    @Override
+    public void onPlayerChanged() {
+        if (screen == null || remote == null) return;
+        updateBar();
+        if (settingsShown && screen.isPanelOpen()) showSettings();
+    }
+
+    @Override
+    public void onPosition(long positionMs, long durationMs) {
+        if (screen == null || remote == null || remote.isPhoto()) return;
+        screen.setTimeline(positionMs, durationMs, remote::seekTo);
+        if (remote.isPlaying() != barPlaying) updateBar();   // 끝까지 재생돼 멈춘 경우
+    }
+
+    private boolean barPlaying;
+
+    private PicoButton button(int icon, int label, boolean showLabel, Runnable click) {
+        return new PicoButton(icon, activity.getString(label), showLabel, click);
+    }
+
+    private void updateBar() {
+        List<PicoButton> left = new ArrayList<>();
+        List<PicoButton> right = new ArrayList<>();
+        left.add(button(PicoIcons.LIST, R.string.pico_list, true, remote::backToList));
+        if (remote.isPhoto()) {
+            left.add(button(PicoIcons.REWIND, R.string.pico_back_10, false, () -> remote.skip(-300_000L)));
+            left.add(button(PicoIcons.PREVIOUS, R.string.pico_previous, false, () -> remote.skip(-30_000L)));
+            screen.showTimeText(remote.photoPosition());
+            right.add(button(PicoIcons.NEXT, R.string.pico_next, false, () -> remote.skip(30_000L)));
+            right.add(button(PicoIcons.FORWARD, R.string.pico_forward_10, false, () -> remote.skip(300_000L)));
+        } else {
+            barPlaying = remote.isPlaying();
+            left.add(button(PicoIcons.REWIND, R.string.pico_back_30s, false, () -> remote.skip(-30_000L)));
+            left.add(button(barPlaying ? PicoIcons.PAUSE : PicoIcons.PLAY,
+                    barPlaying ? R.string.pico_pause : R.string.action_play, false, remote::togglePlay));
+            left.add(button(PicoIcons.FORWARD, R.string.pico_forward_30s, false, () -> remote.skip(30_000L)));
+            right.add(button(PicoIcons.SUBTITLES, R.string.btn_pick_subtitle, false, () -> {
+                settingsShown = false;
+                remote.pickSubtitle();
+            }));
+            // 멈춰 둔 동안에는 막대가 남아 있어야 다시 재생할 수 있다는 것이 보인다.
+            screen.holdBar(!barPlaying && remote.duration() > 0);
+        }
+        right.add(button(PicoIcons.SETTINGS, R.string.pico_settings, true, () -> {
+            if (screen.isPanelOpen()) screen.closePanel(); else showSettings();
+        }));
+        screen.setBar(PicoScreen.BAR_AUTO_HIDE, left, right);
+    }
+
+    private PicoRow stepper(int label, final PlayerRemote.Dial dial) {
+        return PicoRow.stepper(activity.getString(label), remote.dialValue(dial),
+                () -> remote.turn(dial, -1), () -> remote.turn(dial, 1));
+    }
+
+    private PicoRow action(int label, String value, Runnable click) {
+        return PicoRow.action(activity.getString(label), value, click);
+    }
+
+    private void showSettings() {
+        settingsShown = true;
+        List<PicoRow> rows = new ArrayList<>();
+        rows.add(PicoRow.header(activity.getString(R.string.hdr_3d)));
+        rows.add(PicoRow.toggle(activity.getString(R.string.pico_show_3d), remote.isThreeD(),
+                () -> remote.setThreeD(!remote.isThreeD())));
+        rows.add(action(R.string.pico_source, remote.sourceFormat().label(activity)
+                + "\n" + remote.sourceOrigin(), this::showSources));
+        // 깊이는 우리 GL 이 2D 를 3D 로 만들 때만 뜻이 있다. 헤드셋 변환기는 강도를 받지 않는다.
+        if (remote.sourceFormat() == SourceFormat.MONO_2D && !monoLayout) {
+            rows.add(stepper(R.string.pico_depth, PlayerRemote.Dial.DEPTH));
+        }
+        rows.add(stepper(R.string.pico_convergence, PlayerRemote.Dial.CONVERGENCE));
+        rows.add(action(R.string.pico_auto_converge, "", remote::autoConverge));
+        rows.add(PicoRow.toggle(activity.getString(R.string.pico_swap), remote.isSwapped(), remote::toggleSwap));
+        rows.add(stepper(R.string.pico_aspect, PlayerRemote.Dial.ASPECT));
+        rows.add(stepper(R.string.pico_aspect_fine, PlayerRemote.Dial.ASPECT_FINE));
+
+        if (!remote.isPhoto()) {
+            rows.add(PicoRow.header(activity.getString(R.string.hdr_subtitle)));
+            rows.add(action(R.string.btn_pick_subtitle, remote.subtitleName(), remote::pickSubtitle));
+            rows.add(stepper(R.string.lbl_sub_size, PlayerRemote.Dial.SUB_SIZE));
+            rows.add(stepper(R.string.pico_sub_position, PlayerRemote.Dial.SUB_POSITION));
+            rows.add(stepper(R.string.pico_sub_depth, PlayerRemote.Dial.SUB_DEPTH));
+            rows.add(action(R.string.btn_pick_audio, "", remote::pickAudioTrack));
+        }
+
+        rows.add(PicoRow.header(activity.getString(R.string.hdr_file)));
+        rows.add(PicoRow.toggle(activity.getString(R.string.pico_recent), remote.isRecentShown(), () -> {
+            remote.toggleRecent();
+            showSettings();
+        }));
+        rows.add(action(R.string.btn_delete_file, "", remote::deleteFile));
+        screen.showPanel(activity.getString(R.string.pico_settings), rows, null);
+    }
+
+    private void showSources() {
+        settingsShown = false;
+        List<PicoRow> rows = new ArrayList<>();
+        rows.add(action(R.string.pico_source_auto, "", () -> {
+            remote.redetectSource();
+            showSettings();
+        }));
+        for (final SourceFormat f : SourceFormat.CYCLE) {
+            rows.add(PicoRow.option(f.label(activity), f == remote.sourceFormat(), () -> {
+                remote.setSourceFormat(f);
+                showSettings();
+            }));
+        }
+        screen.showPanel(activity.getString(R.string.pico_source), rows, this::showSettings);
+    }
+
+    @Override
+    public boolean showMessage(CharSequence text) {
+        if (screen == null) return false;
+        screen.showMessage(text.toString());
+        return true;
+    }
+
+    @Override
+    public boolean showChoices(CharSequence title, CharSequence[] items,
+                               final DialogInterface.OnClickListener pick) {
+        if (screen == null) return false;
+        // 설정에서 들어왔으면 설정으로, 막대에서 바로 열었으면 닫힌 상태로 돌아간다.
+        final boolean fromSettings = settingsShown && screen.isPanelOpen();
+        final Runnable back = fromSettings ? this::showSettings : null;
+        settingsShown = false;
+        List<PicoRow> rows = new ArrayList<>();
+        for (int i = 0; i < items.length; i++) {
+            final int at = i;
+            rows.add(PicoRow.action(items[i].toString(), "", () -> {
+                if (back != null) back.run(); else if (screen != null) screen.closePanel();
+                pick.onClick(null, at);
+            }));
+        }
+        screen.showPanel(title.toString(), rows, back);
+        return true;
+    }
+
+    @Override
+    public boolean showQuestion(CharSequence title, CharSequence message, CharSequence yes,
+                                final Runnable onYes) {
+        if (screen == null) return false;
+        settingsShown = false;
+        List<PicoRow> rows = new ArrayList<>();
+        rows.add(PicoRow.text(message.toString()));
+        rows.add(PicoRow.action(yes.toString(), "", () -> {
+            if (screen != null) screen.closePanel();
+            onYes.run();
+        }));
+        rows.add(action(R.string.action_cancel, "", this::showSettings));
+        screen.showPanel(title.toString(), rows, this::showSettings);
+        return true;
     }
 
     @Override
@@ -256,4 +450,8 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     public boolean onMotionEvent(MotionEvent event) {
         return false;
     }
+
+    @Override public boolean onText(CharSequence text) { return false; }
+
+    @Override public boolean onDeleteText(int before) { return false; }
 }

@@ -1,5 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="pico_player_hint">화면은 3D 화면 창에 나옵니다.\n이 창은 재생·탐색·설정을 하는 조작 창입니다.</string>
     <string name="pico_screen_closed">3D 화면을 닫아 재생을 멈췄습니다.</string>
+    <string name="pico_player_hint">영상과 조작은 앞의 화면에 있습니다.</string>
+    <string name="pico_list">목록</string>
+    <string name="pico_settings">설정</string>
+    <string name="pico_previous">이전</string>
+    <string name="pico_next">다음</string>
+    <string name="pico_back_10">10장 앞으로</string>
+    <string name="pico_forward_10">10장 뒤로</string>
+    <string name="pico_back_30s">30초 뒤로</string>
+    <string name="pico_forward_30s">30초 앞으로</string>
+    <string name="pico_pause">일시정지</string>
+    <string name="pico_show_3d">3D로 보기</string>
+    <string name="pico_source">영상 형식</string>
+    <string name="pico_source_auto">자동 판별</string>
+    <string name="pico_depth">깊이</string>
+    <string name="pico_convergence">앞뒤 위치</string>
+    <string name="pico_swap">좌우 눈 바꾸기</string>
+    <string name="pico_aspect">화면 비율</string>
+    <string name="pico_aspect_fine">화면 비율 미세조정</string>
+    <string name="pico_sub_position">자막 높이</string>
+    <string name="pico_sub_depth">자막 앞으로 띄우기</string>
+    <string name="pico_recent">목록에 이어보기 표시</string>
+    <string name="pico_auto_converge">앞뒤 위치 자동 맞춤</string>
 </resources>

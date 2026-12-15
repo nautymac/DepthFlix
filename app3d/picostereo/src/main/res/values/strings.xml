@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="picostereo_idle">Nothing is playing. Start a stream or a video in the app\'s own window.</string>
+    <string name="picostereo_back">Back</string>
+    <string name="picostereo_close">Close</string>
+    <string name="picostereo_menu">Menu</string>
+    <string name="picostereo_less">Less</string>
+    <string name="picostereo_more">More</string>
     <string name="picostereo_converting">2D to 3D: the headset is converting the picture.</string>
     <string name="picostereo_converter_unavailable">The headset\'s 2D to 3D converter is not available. Showing the picture flat.</string>
     <string name="picostereo_converter_stalled">The headset\'s 2D to 3D converter stopped answering.</string>
     <string name="picostereo_no_texture">The screen could not be created.</string>
-    <string name="picostereo_layout_mono">2D</string>
-    <string name="picostereo_layout_sbs">Side by side 3D</string>
-    <string name="picostereo_layout_tb">Top and bottom 3D</string>
     <string name="picostereo_test_title">3D screen test</string>
     <string name="picostereo_test_intro">3D screen test. Pick a picture; it appears in the 3D screen window.</string>
     <string name="picostereo_test_running">Showing the "%1$s" test picture in the 3D screen window.</string>

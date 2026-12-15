@@ -1,6 +1,7 @@
 package com.nauty.p3d.panel;
 
 import android.app.Activity;
+import android.content.DialogInterface;
 import android.view.View;
 
 import com.nauty.p3d.gl.Stereo3DView;
@@ -84,6 +85,34 @@ public interface PanelBackend {
      * 에서 멈춘다. 패널이 화면을 직접 차지하는 기기(Leia, ProMa)는 false 다.
      */
     default boolean playsWhilePaused() { return false; }
+
+    // --- 조작을 그림 곁에 직접 그리는 패널 (PICO 헤드셋) ---
+    //
+    // 아래는 전부 기본 구현이 "안 한다" 다. 그러면 플레이어가 지금까지처럼 자기 창에
+    // 재생바·설정 패널·대화상자·토스트를 띄운다.
+
+    /**
+     * 조작을 패널이 맡으면 true. 플레이어는 자기 재생바와 설정 패널을 띄우지 않는다.
+     * {@link #attach} 뒤에 한 번 불린다.
+     */
+    default boolean takeControls(PlayerRemote remote) { return false; }
+
+    /** 재생 상태나 설정값이 바뀌었다 ({@link PlayerRemote} 로 다시 읽으면 된다). */
+    default void onPlayerChanged() { }
+
+    /** 재생 위치. 재생 중 계속 불린다. */
+    default void onPosition(long positionMs, long durationMs) { }
+
+    /** 짧은 안내를 그림 곁에 띄웠으면 true. false 면 플레이어가 토스트로 띄운다. */
+    default boolean showMessage(CharSequence text) { return false; }
+
+    /** 고르기 목록을 그림 곁에 띄웠으면 true. 고르면 pick 에 순번이 온다. */
+    default boolean showChoices(CharSequence title, CharSequence[] items,
+                                DialogInterface.OnClickListener pick) { return false; }
+
+    /** 확인 질문을 그림 곁에 띄웠으면 true. */
+    default boolean showQuestion(CharSequence title, CharSequence message,
+                                 CharSequence yes, Runnable onYes) { return false; }
 
     void onResume();
     void onPause();

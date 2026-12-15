@@ -167,4 +167,20 @@
     <string name="usb_still_attached">The USB drive is still mounted. Unmount it before unplugging.</string>
     <string name="usb_not_attached">No USB drive is connected.</string>
     <string name="usb_empty">No videos or photos here.</string>
+
+    <!-- 헤드셋용 목록 (LibraryGrid) -->
+    <string name="lib_videos">Videos</string>
+    <string name="lib_photos">Photos</string>
+    <string name="lib_usb">USB</string>
+    <string name="lib_open_url">URL or stream</string>
+    <string name="lib_cards">Large cards</string>
+    <string name="lib_simple">Simple list</string>
+    <string name="lib_back">← Back</string>
+    <string name="lib_video_folders">Video folders</string>
+    <string name="lib_photo_folders">Photo folders</string>
+    <string name="lib_in_folder">%1$s  (%2$d)</string>
+    <string name="lib_count">%d items</string>
+    <string name="lib_pin">Pin to top</string>
+    <string name="lib_unpin">Unpin</string>
+    <string name="lib_forget">Remove from continue watching</string>
 </resources>

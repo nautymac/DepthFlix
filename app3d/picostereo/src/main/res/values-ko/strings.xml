@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="picostereo_idle">재생 중인 영상이 없습니다. 앱 창에서 스트림이나 영상을 시작하세요.</string>
+    <string name="picostereo_back">뒤로</string>
+    <string name="picostereo_close">닫기</string>
+    <string name="picostereo_menu">메뉴</string>
+    <string name="picostereo_less">줄이기</string>
+    <string name="picostereo_more">늘리기</string>
     <string name="picostereo_converting">2D→3D: 헤드셋이 화면을 3D로 바꾸고 있습니다.</string>
     <string name="picostereo_converter_unavailable">헤드셋의 2D→3D 변환을 쓸 수 없어 평면으로 보여 줍니다.</string>
     <string name="picostereo_converter_stalled">헤드셋의 2D→3D 변환이 응답하지 않습니다.</string>
     <string name="picostereo_no_texture">화면을 만들지 못했습니다.</string>
-    <string name="picostereo_layout_mono">2D</string>
-    <string name="picostereo_layout_sbs">좌우 3D</string>
-    <string name="picostereo_layout_tb">상하 3D</string>
     <string name="picostereo_test_title">3D 화면 시험</string>
     <string name="picostereo_test_intro">3D 화면 시험입니다. 그림을 고르면 3D 화면 창에 나옵니다.</string>
     <string name="picostereo_test_running">3D 화면 창에 "%1$s" 시험 그림을 보여 주고 있습니다.</string>

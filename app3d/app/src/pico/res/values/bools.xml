@@ -2,4 +2,5 @@
 <resources>
     <!-- 헤드셋은 3D 에서 어두워지는 패널이 아니다. 밝기를 건드리지 않는다. -->
     <bool name="force_max_brightness">false</bool>
+    <bool name="headset_ui">true</bool>
 </resources>

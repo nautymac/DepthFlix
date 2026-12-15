@@ -4,4 +4,6 @@
          공유하므로(cp로 동기화), 기기마다 다른 값은 자바 코드가 아니라 여기
          리소스에 둔다 — 코드 동기화 때 값이 덮어써지지 않는다. -->
     <bool name="supports_av1_decode">true</bool>
+    <!-- 헤드셋: 목록을 시선과 꼬집기에 맞춘 화면으로 그린다 (LibraryGrid). -->
+    <bool name="headset_ui">false</bool>
 </resources>

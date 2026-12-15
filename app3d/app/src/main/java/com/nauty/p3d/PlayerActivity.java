@@ -36,6 +36,7 @@ import com.nauty.p3d.engine.VideoEngine;
 import com.nauty.p3d.gl.Stereo3DView;
 import com.nauty.p3d.net.SmbSubtitles;
 import com.nauty.p3d.panel.Panel;
+import com.nauty.p3d.panel.PlayerRemote;
 import com.nauty.p3d.subtitle.SubtitleBitmap;
 import com.nauty.p3d.subtitle.Subtitles;
 
@@ -120,6 +121,8 @@ public class PlayerActivity extends Activity
 
     private Stereo3DView glView;
     private com.nauty.p3d.panel.PanelBackend panel;
+    /** 조작을 패널이 그림 곁에 그린다 (PanelBackend.takeControls). 우리 재생바·설정은 안 띄운다. */
+    private boolean panelHasControls = false;
     /** 컨트롤을 토글하는 탭을 받는 뷰. 패널에 따라 GL 뷰이거나 CNSDK 뷰다. */
     private View tapTarget;
     private VideoEngine  engine;
@@ -136,9 +139,9 @@ public class PlayerActivity extends Activity
 
     // 설정 패널
     private View settingsPanel;
-    private Button btnSource, btnOutput, btnSwap, btnSubtitle, btnAspect, btnAudioTrack;
+    private Button btnSource, btnOutput, btnSwap, btnSubtitle, btnAspect, btnAudioTrack, btnRecent;
     private TextView statusText, subtitleName, aspectLabel, convLabel;
-    private SeekBar  aspectSeek, convSeek;
+    private SeekBar  aspectSeek, convSeek, depthSeek, subSizeSeek, subPosSeek, subDepthSeek;
     /** 마지막 시차 측정 결과를 상태창에 남겨둔다. */
     private String convMeasured = null;
 
@@ -171,7 +174,7 @@ public class PlayerActivity extends Activity
 
         pendingUri = getIntent().getData();
         if (pendingUri == null) {
-            Toast.makeText(this, R.string.no_media, Toast.LENGTH_LONG).show();
+            toast(R.string.no_media, Toast.LENGTH_LONG);
             finish();
             return;
         }
@@ -219,7 +222,10 @@ public class PlayerActivity extends Activity
         // 둘 다 네비게이션 바 높이만큼 띄운다 (navBarHeight() 주석 참고).
         int navH = navBarHeight();
 
+        panelHasControls = panel.takeControls(new Remote());
+
         View bar = buildBottomBar();
+        if (panelHasControls) bar.setVisibility(View.GONE);
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -234,6 +240,7 @@ public class PlayerActivity extends Activity
 
         tapTarget.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                if (panelHasControls) return;
                 hideSystemUi();      // 네비게이션 바가 올라와 있으면 다시 내린다
                 if (settingsPanel.getVisibility() == View.VISIBLE) {
                     settingsPanel.setVisibility(View.GONE);
@@ -251,7 +258,7 @@ public class PlayerActivity extends Activity
             private boolean tracking;
 
             @Override public boolean onTouch(View v, android.view.MotionEvent e) {
-                if (!isPhoto) return false;
+                if (!isPhoto || panelHasControls) return false;
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         downX = e.getX();
@@ -454,8 +461,7 @@ public class PlayerActivity extends Activity
         videoFile = resolveMediaFile(pendingUri);
 
         if (!quiet) {
-            Toast.makeText(this, (photoIndex + 1) + " / " + n + "  " + it.name,
-                    Toast.LENGTH_SHORT).show();
+            toast((photoIndex + 1) + " / " + n + "  " + it.name, Toast.LENGTH_SHORT);
         }
         beginPhoto();
         refreshLabels();
@@ -538,7 +544,7 @@ public class PlayerActivity extends Activity
         if (dur > 0 && target > dur - 1000) target = Math.max(0, dur - 1000);
         engine.seekTo(target);
         lastCueText = null;                     // 자막 다시 계산
-        Toast.makeText(this, (deltaMs > 0 ? "▶▶ " : "◀◀ ") + fmt(target), Toast.LENGTH_SHORT).show();
+        toast((deltaMs > 0 ? "▶▶ " : "◀◀ ") + fmt(target), Toast.LENGTH_SHORT);
     }
 
     // ------------------------------------------------------------ 재생바
@@ -708,7 +714,7 @@ public class PlayerActivity extends Activity
         // 소스 비율이 틀리게 담긴 파일이 흔하다 (2.39:1 영화를 16:10 에 늘려 담은 것 등).
         // 자주 쓰는 컨트롤이라 자막 설정보다 위, 기하 그룹에 둔다.
         btnAspect = panelButton(p, getString(R.string.btn_aspect, ""), new View.OnClickListener() {
-            @Override public void onClick(View v) { cycleAspect(); }
+            @Override public void onClick(View v) { cycleAspect(1); }
         });
 
         // 프리셋만으로는 부족하다. 소스를 만든 사람이 임의 비율로 눌러 담은 파일이 있어서
@@ -729,13 +735,14 @@ public class PlayerActivity extends Activity
         p.addView(aspectSeek);
 
         p.addView(label(getString(R.string.lbl_depth)));
-        p.addView(slider(300, 100, new OnValue() {
+        depthSeek = slider(300, 100, new OnValue() {
             @Override public void set(int v) {
                 glView.setDepth(v / 100f);
                 if (panel != null) panel.setConversionStrength(v / 100f);
                 refreshLabels();
             }
-        }));
+        });
+        p.addView(depthSeek);
 
         // 수렴 보정.
         //
@@ -792,40 +799,42 @@ public class PlayerActivity extends Activity
         final android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         p.addView(label(getString(R.string.lbl_sub_size)));
-        p.addView(slider(200, sp.getInt(KEY_SUB_SCALE, 100), new OnValue() {
+        subSizeSeek = slider(200, sp.getInt(KEY_SUB_SCALE, 100), new OnValue() {
             @Override public void set(int v) {
                 subtitleScale = Math.max(0.4f, v / 100f);
                 lastCueText = null;                 // 다시 그리게
                 sp.edit().putInt(KEY_SUB_SCALE, v).apply();
             }
-        }));
+        });
+        p.addView(subSizeSeek);
 
         p.addView(label(getString(R.string.lbl_sub_pos)));
-        p.addView(slider(40, sp.getInt(KEY_SUB_Y, 4), new OnValue() {
+        subPosSeek = slider(40, sp.getInt(KEY_SUB_Y, 4), new OnValue() {
             @Override public void set(int v) {
                 glView.setSubtitleY(v / 100f);
                 sp.edit().putInt(KEY_SUB_Y, v).apply();
             }
-        }));
+        });
+        p.addView(subPosSeek);
 
         p.addView(label(getString(R.string.lbl_sub_depth)));
-        p.addView(slider(60, sp.getInt(KEY_SUB_DEPTH, 0), new OnValue() {
+        subDepthSeek = slider(60, sp.getInt(KEY_SUB_DEPTH, 0), new OnValue() {
             @Override public void set(int v) {
                 glView.setSubtitleDepth(v);
                 sp.edit().putInt(KEY_SUB_DEPTH, v).apply();
             }
-        }));
+        });
+        p.addView(subDepthSeek);
 
         // 엔진 선택 버튼은 없다. 영상은 ExoPlayer 하나뿐이다 (VideoEngine 주석 참고).
 
         p.addView(header(getString(R.string.hdr_file)));
         // 목록 화면의 이어보기 줄. 무엇을 봤는지 첫 화면에 보이는 것이 싫으면 끈다.
-        final Button[] recent = new Button[1];
-        recent[0] = panelButton(p, recentLabel(), new View.OnClickListener() {
+        btnRecent = panelButton(p, recentLabel(), new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Recents.setOn(PlayerActivity.this, !Recents.isOn(PlayerActivity.this));
                 if (Recents.isOn(PlayerActivity.this) && isPhoto) rememberRecent();
-                recent[0].setText(recentLabel());
+                btnRecent.setText(recentLabel());
             }
         });
         panelButton(p, getString(R.string.btn_delete_file), new View.OnClickListener() {
@@ -915,7 +924,7 @@ public class PlayerActivity extends Activity
      */
     private void confirmDeleteCurrentFile() {
         if (videoFile == null) {
-            Toast.makeText(this, R.string.delete_unsupported, Toast.LENGTH_LONG).show();
+            toast(R.string.delete_unsupported, Toast.LENGTH_LONG);
             return;
         }
         final Uri uri = pendingUri;
@@ -929,8 +938,13 @@ public class PlayerActivity extends Activity
                 pendingDeleteUri = uri;
                 startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
             } catch (Exception e) {
-                Toast.makeText(this, getString(R.string.delete_failed, mediaKey), Toast.LENGTH_LONG).show();
+                toast(getString(R.string.delete_failed, mediaKey), Toast.LENGTH_LONG);
             }
+            return;
+        }
+        if (panel != null && panel.showQuestion(getString(R.string.dlg_delete_title),
+                getString(R.string.dlg_delete_message, mediaKey), getString(R.string.action_delete),
+                () -> performDelete(uri, file))) {
             return;
         }
         new AlertDialog.Builder(this)
@@ -955,7 +969,7 @@ public class PlayerActivity extends Activity
             try { ok = file.delete(); } catch (Exception ignored) { ok = false; }
         }
         if (!ok) {
-            Toast.makeText(this, getString(R.string.delete_failed, mediaKey), Toast.LENGTH_LONG).show();
+            toast(getString(R.string.delete_failed, mediaKey), Toast.LENGTH_LONG);
             return;
         }
         afterDelete(uri);
@@ -1043,7 +1057,7 @@ public class PlayerActivity extends Activity
         selectedEmbeddedText = pick;
         engine.selectTextTrack(pick);
         updateSubtitleName();
-        Toast.makeText(this, getString(R.string.sub_embedded_prefix, pick.label), Toast.LENGTH_SHORT).show();
+        toast(getString(R.string.sub_embedded_prefix, pick.label), Toast.LENGTH_SHORT);
     }
 
     private void autoLoadSubtitleSmb(final Uri videoUri) {
@@ -1076,11 +1090,10 @@ public class PlayerActivity extends Activity
         lastCueText = null;
         glView.setSubtitleBitmap(null);
         if (subtitleTrack == null) {
-            Toast.makeText(this, getString(R.string.sub_load_failed, f.getName()),
-                    Toast.LENGTH_LONG).show();
+            toast(getString(R.string.sub_load_failed, f.getName()), Toast.LENGTH_LONG);
         } else {
-            Toast.makeText(this, getString(R.string.sub_loaded,
-                    subtitleTrack.name, subtitleTrack.size()), Toast.LENGTH_SHORT).show();
+            toast(getString(R.string.sub_loaded,
+                    subtitleTrack.name, subtitleTrack.size()), Toast.LENGTH_SHORT);
         }
         updateSubtitleName();
     }
@@ -1139,7 +1152,7 @@ public class PlayerActivity extends Activity
                 ? Collections.<TrackInfo>emptyList() : engine.textTracks();
 
         if (!saf && found.isEmpty() && embedded.isEmpty()) {
-            Toast.makeText(this, R.string.sub_not_found, Toast.LENGTH_LONG).show();
+            toast(R.string.sub_not_found, Toast.LENGTH_LONG);
             return;
         }
 
@@ -1155,9 +1168,7 @@ public class PlayerActivity extends Activity
                     + (t.imageBased ? getString(R.string.sub_image_suffix) : "");
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.btn_pick_subtitle)
-                .setItems(items, (d, which) -> {
+        choose(R.string.btn_pick_subtitle, items, (d, which) -> {
                     if (which == 0) {
                         selectedEmbeddedText = null;
                         subtitleTrack = null;
@@ -1176,8 +1187,7 @@ public class PlayerActivity extends Activity
                     } else {
                         TrackInfo t = embedded.get(which - 1 - safSlot - extCount);
                         if (t.imageBased) {
-                            Toast.makeText(PlayerActivity.this,
-                                    R.string.sub_image_unsupported, Toast.LENGTH_LONG).show();
+                            toast(R.string.sub_image_unsupported, Toast.LENGTH_LONG);
                             return;
                         }
                         subtitleTrack = null;
@@ -1187,8 +1197,7 @@ public class PlayerActivity extends Activity
                         if (engine != null) engine.selectTextTrack(t);
                         updateSubtitleName();
                     }
-                })
-                .show();
+                });
     }
 
     /** play 배포판: 시스템 파일 선택창으로 .srt/.smi 를 고르게 한다 (스코프드 스토리지). */
@@ -1199,7 +1208,7 @@ public class PlayerActivity extends Activity
         try {
             startActivityForResult(i, REQ_PICK_SUBTITLE);
         } catch (Exception e) {
-            Toast.makeText(this, R.string.sub_not_found, Toast.LENGTH_LONG).show();
+            toast(R.string.sub_not_found, Toast.LENGTH_LONG);
         }
     }
 
@@ -1225,8 +1234,7 @@ public class PlayerActivity extends Activity
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (f == null) {
-                            Toast.makeText(PlayerActivity.this, R.string.sub_load_failed_generic,
-                                    Toast.LENGTH_LONG).show();
+                            toast(R.string.sub_load_failed_generic, Toast.LENGTH_LONG);
                             return;
                         }
                         selectedEmbeddedText = null;
@@ -1286,7 +1294,7 @@ public class PlayerActivity extends Activity
                 ? Collections.<TrackInfo>emptyList() : engine.textTracks();
 
         if (found.isEmpty() && embedded.isEmpty()) {
-            Toast.makeText(this, R.string.sub_not_found, Toast.LENGTH_LONG).show();
+            toast(R.string.sub_not_found, Toast.LENGTH_LONG);
             return;
         }
 
@@ -1300,9 +1308,7 @@ public class PlayerActivity extends Activity
                     + (t.imageBased ? getString(R.string.sub_image_suffix) : "");
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.btn_pick_subtitle)
-                .setItems(items, (d, which) -> {
+        choose(R.string.btn_pick_subtitle, items, (d, which) -> {
                     if (which == 0) {
                         selectedEmbeddedText = null;
                         subtitleTrack = null;
@@ -1317,8 +1323,7 @@ public class PlayerActivity extends Activity
                     } else {
                         TrackInfo t = embedded.get(which - 1 - extCount);
                         if (t.imageBased) {
-                            Toast.makeText(PlayerActivity.this,
-                                    R.string.sub_image_unsupported, Toast.LENGTH_LONG).show();
+                            toast(R.string.sub_image_unsupported, Toast.LENGTH_LONG);
                             return;
                         }
                         subtitleTrack = null;
@@ -1328,12 +1333,11 @@ public class PlayerActivity extends Activity
                         if (engine != null) engine.selectTextTrack(t);
                         updateSubtitleName();
                     }
-                })
-                .show();
+                });
     }
 
     private void downloadAndLoadSmbSubtitle(final Uri subtitleUri) {
-        Toast.makeText(this, R.string.sub_downloading, Toast.LENGTH_SHORT).show();
+        toast(R.string.sub_downloading, Toast.LENGTH_SHORT);
         new Thread(new Runnable() {
             @Override public void run() {
                 final File f = SmbSubtitles.download(PlayerActivity.this, subtitleUri);
@@ -1342,8 +1346,8 @@ public class PlayerActivity extends Activity
                         if (f != null) {
                             loadSubtitle(f);
                         } else {
-                            Toast.makeText(PlayerActivity.this, getString(R.string.sub_load_failed,
-                                    subtitleUri.getLastPathSegment()), Toast.LENGTH_LONG).show();
+                            toast(getString(R.string.sub_load_failed,
+                                    subtitleUri.getLastPathSegment()), Toast.LENGTH_LONG);
                         }
                     }
                 });
@@ -1356,7 +1360,7 @@ public class PlayerActivity extends Activity
         if (engine == null) return;
         final List<TrackInfo> tracks = engine.audioTracks();
         if (tracks.isEmpty()) {
-            Toast.makeText(this, R.string.audio_track_none, Toast.LENGTH_SHORT).show();
+            toast(R.string.audio_track_none, Toast.LENGTH_SHORT);
             return;
         }
 
@@ -1364,17 +1368,119 @@ public class PlayerActivity extends Activity
         items[0] = getString(R.string.audio_track_default);
         for (int i = 0; i < tracks.size(); i++) items[i + 1] = tracks.get(i).label;
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.btn_pick_audio)
-                .setItems(items, (d, which) -> {
+        choose(R.string.btn_pick_audio, items, (d, which) -> {
                     TrackInfo t = which == 0 ? null : tracks.get(which - 1);
                     selectedAudioTrack = t;
                     if (engine != null) engine.selectAudioTrack(t);
-                    Toast.makeText(PlayerActivity.this,
-                            getString(R.string.audio_track_selected, items[which]),
-                            Toast.LENGTH_SHORT).show();
-                })
-                .show();
+                    toast(getString(R.string.audio_track_selected, items[which]), Toast.LENGTH_SHORT);
+                });
+    }
+
+    // ---------------------------------------------- 알림·고르기 (패널이 맡을 수 있다)
+
+    private void toast(int text, int length) { toast(getString(text), length); }
+
+    private void toast(CharSequence text, int length) {
+        if (panel == null || !panel.showMessage(text)) Toast.makeText(this, text, length).show();
+    }
+
+    private void choose(int title, CharSequence[] items, DialogInterface.OnClickListener pick) {
+        if (panel != null && panel.showChoices(getString(title), items, pick)) return;
+        new AlertDialog.Builder(this).setTitle(title).setItems(items, pick).show();
+    }
+
+    /** 조작을 맡은 패널이 쓰는 리모컨. 값은 설정 패널의 슬라이더를 움직여서 바꾼다. */
+    private final class Remote implements PlayerRemote {
+        @Override public boolean isPhoto()   { return isPhoto; }
+        @Override public boolean isPlaying() { return engine != null && engine.isPlaying(); }
+        @Override public long duration()     { return engine == null ? 0 : engine.getDuration(); }
+
+        @Override public String photoPosition() {
+            return isPhoto ? timeText.getText().toString() : null;
+        }
+
+        @Override public void backToList()         { PlayerActivity.this.backToList(); }
+        @Override public void togglePlay()         { btnPlay.performClick(); }
+        @Override public void skip(long deltaMs)   { PlayerActivity.this.skip(deltaMs); }
+        @Override public void swipePhoto(int d)    { showPhoto(d, true); }
+
+        @Override public void seekTo(long ms) {
+            if (engine != null) engine.seekTo(ms);
+            lastCueText = null;                     // 자막 다시 계산
+        }
+
+        @Override public SourceFormat sourceFormat() { return glView.getSourceFormat(); }
+
+        @Override public String sourceOrigin() {
+            return getString(manualChoice ? R.string.status_manual
+                    : detected ? R.string.status_auto : R.string.status_detecting);
+        }
+
+        @Override public void setSourceFormat(SourceFormat f) {
+            manualChoice = true;
+            applySourceFormat(f);
+            refreshLabels();
+        }
+
+        @Override public void redetectSource() { redetect(); }
+
+        @Override public boolean isThreeD() { return glView.getOutput() != Stereo3DView.Output.TWO_D; }
+
+        @Override public void setThreeD(boolean on) {
+            applyOutput(on ? Stereo3DView.Output.THREE_D : Stereo3DView.Output.TWO_D);
+            refreshLabels();
+        }
+
+        @Override public boolean isSwapped() { return glView.isSwapLR(); }
+        @Override public void toggleSwap()   { btnSwap.performClick(); }
+
+        @Override public String dialValue(Dial d) {
+            switch (d) {
+                case ASPECT:       return aspectLabel(glView.getAspectOverride());
+                case ASPECT_FINE:
+                    float a = glView.getAspectOverride();
+                    return a > 0f ? String.format(Locale.US, "%.2f : 1", a) : getString(R.string.aspect_auto);
+                case DEPTH:        return depthSeek.getProgress() + "%";
+                case CONVERGENCE:
+                    float c = glView.getConvergence();
+                    if (c == 0f) return "0";
+                    return String.format(Locale.US, "%+.0f  ", c)
+                            + getString(c > 0 ? R.string.conv_behind : R.string.conv_front);
+                case SUB_SIZE:     return Math.max(40, subSizeSeek.getProgress()) + "%";
+                case SUB_POSITION: return subPosSeek.getProgress() + "%";
+                default:           return String.valueOf(subDepthSeek.getProgress());
+            }
+        }
+
+        @Override public void turn(Dial d, int steps) {
+            switch (d) {
+                case ASPECT:       cycleAspect(steps); break;
+                case ASPECT_FINE:  move(aspectSeek, 2 * steps); break;
+                case DEPTH:        move(depthSeek, 10 * steps); break;
+                case CONVERGENCE:
+                    setConvergence(glView.getConvergence() + 8 * steps, true);
+                    syncConvergenceUi();
+                    break;
+                case SUB_SIZE:     move(subSizeSeek, 10 * steps); break;
+                case SUB_POSITION: move(subPosSeek, 2 * steps); break;
+                default:           move(subDepthSeek, 4 * steps); break;
+            }
+            refreshLabels();
+        }
+
+        private void move(SeekBar s, int by) { s.setProgress(s.getProgress() + by); }
+
+        @Override public void autoConverge() { PlayerActivity.this.autoConverge(); }
+
+        @Override public String subtitleName() {
+            return subtitleName == null ? "" : PlayerActivity.this.subtitleName.getText().toString();
+        }
+        @Override public void pickSubtitle()   { PlayerActivity.this.pickSubtitle(); }
+        @Override public void pickAudioTrack() { PlayerActivity.this.pickAudioTrack(); }
+
+        @Override public boolean isRecentShown() { return Recents.isOn(PlayerActivity.this); }
+        @Override public void toggleRecent()     { btnRecent.performClick(); }
+        @Override public void deleteFile()       { confirmDeleteCurrentFile(); }
     }
 
     // -------------------------------------------------------------- 갱신
@@ -1393,8 +1499,7 @@ public class PlayerActivity extends Activity
             if (target < dur - END_MARGIN_MS) {
                 engine.seekTo(target);
                 lastCueText = null;                    // 자막 다시 계산
-                Toast.makeText(this, getString(R.string.toast_resume, fmt(target)),
-                        Toast.LENGTH_SHORT).show();
+                toast(getString(R.string.toast_resume, fmt(target)), Toast.LENGTH_SHORT);
             }
         }
 
@@ -1403,6 +1508,7 @@ public class PlayerActivity extends Activity
             seekBar.setProgress((int) (pos / 1000));
             timeText.setText(fmt(pos) + " / " + fmt(dur));
         }
+        if (dur > 0) panel.onPosition(pos, dur);
 
         savePositionPeriodically(pos, dur);
 
@@ -1532,15 +1638,15 @@ public class PlayerActivity extends Activity
     private void autoConverge() {
         final SourceFormat f = glView.getSourceFormat();
         if (f == SourceFormat.MONO_2D) {
-            Toast.makeText(this, R.string.toast_no_parallax_2d, Toast.LENGTH_SHORT).show();
+            toast(R.string.toast_no_parallax_2d, Toast.LENGTH_SHORT);
             return;
         }
         final int eyeW = glView.eyeWidthPx();
         if (eyeW <= 0) {
-            Toast.makeText(this, R.string.toast_screen_not_ready, Toast.LENGTH_SHORT).show();
+            toast(R.string.toast_screen_not_ready, Toast.LENGTH_SHORT);
             return;
         }
-        Toast.makeText(this, R.string.toast_measuring, Toast.LENGTH_SHORT).show();
+        toast(R.string.toast_measuring, Toast.LENGTH_SHORT);
 
         new Thread(new Runnable() {
             @Override public void run() {
@@ -1554,8 +1660,7 @@ public class PlayerActivity extends Activity
                         if (isFinishing()) return;
                         if (r == null) {
                             convMeasured = null;
-                            Toast.makeText(PlayerActivity.this,
-                                    R.string.toast_measure_failed, Toast.LENGTH_LONG).show();
+                            toast(R.string.toast_measure_failed, Toast.LENGTH_LONG);
                             refreshLabels();
                             return;
                         }
@@ -1565,9 +1670,7 @@ public class PlayerActivity extends Activity
                                 near, far, mid, r.samples);
                         setConvergence(r.centerOnScreen(eyeW), true);
                         syncConvergenceUi();
-                        Toast.makeText(PlayerActivity.this,
-                                getString(R.string.conv_applied, convMeasured),
-                                Toast.LENGTH_LONG).show();
+                        toast(getString(R.string.conv_applied, convMeasured), Toast.LENGTH_LONG);
                     }
                 });
             }
@@ -1616,13 +1719,13 @@ public class PlayerActivity extends Activity
         }).start();
     }
 
-    private void cycleAspect() {
+    private void cycleAspect(int dir) {
         float cur = glView.getAspectOverride();
         int i = 0;
         for (int k = 0; k < ASPECTS.length; k++) {
             if (ASPECTS[k] == cur) { i = k; break; }
         }
-        float next = ASPECTS[(i + 1) % ASPECTS.length];
+        float next = ASPECTS[(i + dir + ASPECTS.length) % ASPECTS.length];
         glView.setAspectOverride(next);
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putFloat(KEY_ASPECT + mediaKey, next).apply();
@@ -1656,6 +1759,7 @@ public class PlayerActivity extends Activity
         }
 
         if (btnSource == null || btnSwap == null) return;   // 패널 구성 전이면 건너뛴다
+        panel.onPlayerChanged();
 
         String fmt = glView.getSourceFormat().label(this);
         btnSource.setText(getString(R.string.btn_source, fmt));
@@ -1693,7 +1797,7 @@ public class PlayerActivity extends Activity
         }
         manualChoice = false;
         detected = false;
-        Toast.makeText(this, R.string.toast_redetect, Toast.LENGTH_SHORT).show();
+        toast(R.string.toast_redetect, Toast.LENGTH_SHORT);
         startStereoDetection();
         refreshLabels();
     }
@@ -1729,9 +1833,7 @@ public class PlayerActivity extends Activity
                         if (panel != null) panel.setMonoSource(f == SourceFormat.MONO_2D);
                         refreshLabels();
                         if (f != before) {
-                            Toast.makeText(PlayerActivity.this,
-                                    getString(R.string.toast_detected, f.label(PlayerActivity.this)),
-                                    Toast.LENGTH_SHORT).show();
+                            toast(getString(R.string.toast_detected, f.label(PlayerActivity.this)), Toast.LENGTH_SHORT);
                         }
                     }
                 });
@@ -1891,8 +1993,7 @@ public class PlayerActivity extends Activity
             engine.play();
         } catch (Throwable t) {
             Log.e(TAG, "재생 시작 실패", t);
-            Toast.makeText(this, getString(R.string.play_error, String.valueOf(t.getMessage())),
-                    Toast.LENGTH_LONG).show();
+            toast(getString(R.string.play_error, String.valueOf(t.getMessage())), Toast.LENGTH_LONG);
         }
         // 이어보기 예약. 실제 이동은 길이가 확정된 뒤 tick() 에서 한다.
         pendingResumeMs = loadResumeMs();
@@ -1990,8 +2091,7 @@ public class PlayerActivity extends Activity
             @Override public void run() {
                 // 다른 엔진으로 바꿔도 안 된다. 이 기기는 DTS 를 디코딩은 해도
                 // 오디오 출력단에서 막혀서 결국 무음이다. 헛된 안내를 하지 않는다.
-                Toast.makeText(PlayerActivity.this,
-                        R.string.audio_unsupported, Toast.LENGTH_LONG).show();
+                toast(R.string.audio_unsupported, Toast.LENGTH_LONG);
             }
         });
     }
@@ -2000,8 +2100,7 @@ public class PlayerActivity extends Activity
     public void onError(final String message) {
         ui.post(new Runnable() {
             @Override public void run() {
-                Toast.makeText(PlayerActivity.this, getString(R.string.play_error, message),
-                        Toast.LENGTH_LONG).show();
+                toast(getString(R.string.play_error, message), Toast.LENGTH_LONG);
             }
         });
     }
